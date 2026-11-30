@@ -1,0 +1,105 @@
+"""관리 명령.
+
+  python server/manage.py init-db [--db 이름] [--reset]   schema.sql로 테이블을 만든다
+  python server/manage.py add-device 기기코드              급식기를 등록하고 기기 키를 한 번만 보여준다
+
+기기 키는 DB에 SHA-256 해시로만 저장한다. 키를 잃어버리면 새 기기 코드로 다시 등록한다.
+"""
+import argparse
+import hashlib
+import re
+import secrets
+import sys
+from pathlib import Path
+
+import pymysql
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from config import Config  # noqa: E402
+
+SCHEMA = Path(__file__).resolve().parent / "schema.sql"
+TABLES_DROP_ORDER = (
+    "notifications", "sensor_readings", "device_status", "feedings",
+    "feeding_settings", "devices", "users",
+)
+
+
+def _connect(db_name):
+    return pymysql.connect(
+        host=Config.DB_HOST, port=Config.DB_PORT, user=Config.DB_USER,
+        password=Config.DB_PASSWORD, database=db_name, charset="utf8mb4",
+        init_command=f"SET time_zone = '{Config.DB_TIME_ZONE_OFFSET}'",
+    )
+
+
+def schema_statements():
+    text = SCHEMA.read_text(encoding="utf-8")
+    text = re.sub(r"--[^\n]*", "", text)
+    return [s.strip() for s in text.split(";") if s.strip()]
+
+
+def init_db(db_name, reset=False):
+    conn = _connect(db_name)
+    try:
+        with conn.cursor() as cur:
+            if reset:
+                for t in TABLES_DROP_ORDER:
+                    cur.execute(f"DROP TABLE IF EXISTS {t}")
+            for stmt in schema_statements():
+                cur.execute(stmt)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def add_device(db_name, code):
+    key = secrets.token_urlsafe(32)  # 256비트 임의값
+    key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    conn = _connect(db_name)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO devices (device_code, device_key_hash) VALUES (%s, %s)", (code, key_hash)
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    return key
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--db", default=Config.DB_NAME)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("init-db")
+    s.add_argument("--reset", action="store_true", help="테이블 7개를 지우고 새로 만든다")
+    s = sub.add_parser("add-device")
+    s.add_argument("device_code")
+    s.add_argument("--key-file", help="기기 키를 화면 대신 이 파일에 쓴다 (권한 600)")
+    args = p.parse_args()
+
+    if args.cmd == "init-db":
+        init_db(args.db, args.reset)
+        print(f"{args.db}: 테이블을 만들었습니다.")
+    elif args.cmd == "add-device":
+        if not 1 <= len(args.device_code) <= 32:
+            sys.exit("기기 코드는 1~32자입니다.")
+        path = Path(args.key_file) if args.key_file else None
+        if path:  # DB에 넣기 전에 파일을 쓸 수 있는지 먼저 확인한다
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch(mode=0o600, exist_ok=True)
+            path.chmod(0o600)
+        try:
+            key = add_device(args.db, args.device_code)
+        except pymysql.err.IntegrityError:
+            sys.exit("이미 있는 기기 코드입니다.")
+        if path:
+            path.write_text(key + "\n", encoding="utf-8")
+            print(f"기기 {args.device_code}를 등록했습니다. 기기 키는 {path}에 저장했습니다.")
+        else:
+            print(f"기기 {args.device_code}를 등록했습니다.")
+            print(f"기기 키(다시 볼 수 없습니다): {key}")
+
+
+if __name__ == "__main__":
+    main()
