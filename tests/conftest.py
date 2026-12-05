@@ -16,6 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 sys.path.insert(0, str(ROOT / "device" / "sim"))
+sys.path.insert(0, str(ROOT / "device"))
 
 from config import Config  # noqa: E402
 import manage  # noqa: E402
@@ -179,7 +180,7 @@ def meal_at(owner, clock, at, **kw):
 def make_owner(client, sql, email="owner@example.com", code="BG-0001", key=None):
     key = add_device(sql, code, key or f"key-{code}")
     r = client.post("/api/v1/auth/signup", json={
-        "email": email, "password": PASSWORD, "name": "보호자", "device_code": code})
+        "email": email, "password": PASSWORD, "name": "보호자", "pet_name": "초코", "device_code": code})
     assert r.status_code == 201, r.get_json()
     user_id = r.get_json()["data"]["user_id"]
     r = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})

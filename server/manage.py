@@ -1,6 +1,7 @@
 """관리 명령.
 
   python server/manage.py init-db [--db 이름] [--reset]   schema.sql로 테이블을 만든다
+  python server/manage.py migrate                         이미 있는 DB에 새로 생긴 컬럼만 더한다 (기록은 그대로)
   python server/manage.py add-device 기기코드              급식기를 등록하고 기기 키를 한 번만 보여준다
 
 기기 키는 DB에 SHA-256 해시로만 저장한다. 키를 잃어버리면 새 기기 코드로 다시 등록한다.
@@ -52,6 +53,31 @@ def init_db(db_name, reset=False):
         conn.close()
 
 
+# 처음 만든 뒤에 더한 컬럼. (테이블, 컬럼, 정의)
+NEW_COLUMNS = (
+    ("users", "pet_name", "VARCHAR(20) NULL AFTER name"),  # 2026-12-04 반려견 이름
+)
+
+
+def migrate(db_name):
+    """없는 컬럼만 더한다. 여러 번 실행해도 된다. 더한 컬럼 이름을 돌려준다."""
+    added = []
+    conn = _connect(db_name)
+    try:
+        with conn.cursor() as cur:
+            for table, column, ddl in NEW_COLUMNS:
+                cur.execute(
+                    "SELECT 1 FROM information_schema.columns "
+                    "WHERE table_schema = %s AND table_name = %s AND column_name = %s", (db_name, table, column))
+                if not cur.fetchone():
+                    cur.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+                    added.append(f"{table}.{column}")
+        conn.commit()
+    finally:
+        conn.close()
+    return added
+
+
 def add_device(db_name, code):
     key = secrets.token_urlsafe(32)  # 256비트 임의값
     key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
@@ -73,6 +99,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("init-db")
     s.add_argument("--reset", action="store_true", help="테이블 7개를 지우고 새로 만든다")
+    sub.add_parser("migrate")
     s = sub.add_parser("add-device")
     s.add_argument("device_code")
     s.add_argument("--key-file", help="기기 키를 화면 대신 이 파일에 쓴다 (권한 600)")
@@ -81,6 +108,9 @@ def main():
     if args.cmd == "init-db":
         init_db(args.db, args.reset)
         print(f"{args.db}: 테이블을 만들었습니다.")
+    elif args.cmd == "migrate":
+        added = migrate(args.db)
+        print(f"{args.db}: " + (f"{', '.join(added)} 컬럼을 더했습니다." if added else "바꿀 것이 없습니다."))
     elif args.cmd == "add-device":
         if not 1 <= len(args.device_code) <= 32:
             sys.exit("기기 코드는 1~32자입니다.")

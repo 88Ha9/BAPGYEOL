@@ -1,5 +1,6 @@
 """알림 만들기와 응답 모양."""
 from ..common import db, timeutil
+from ..common.korean import call_name
 
 
 def create_notification(user_id, ntype, title, message, feeding_id):
@@ -13,8 +14,11 @@ def create_notification(user_id, ntype, title, message, feeding_id):
     return nid
 
 
-def meal_message(eat_ended_at, eaten_g):
+def meal_message(eat_ended_at, eaten_g, pet_name=None):
+    """반려견 이름을 모르는 계정(이름을 받기 전에 가입)은 이름 없이 쓴다."""
     clock = timeutil.korean_clock(eat_ended_at)
+    if pet_name:
+        clock = f"{call_name(pet_name)}가 {clock}"
     if eaten_g == 0:
         return f"{clock}까지 먹지 않아 남은 사료를 회수했어요."
     return f"{clock}에 {eaten_g}g 잘 먹었어요."

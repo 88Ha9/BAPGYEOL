@@ -21,3 +21,13 @@ def test_unknown_api_still_json(client):
     r = client.get("/api/v1/nope")
     assert r.status_code == 404
     assert r.get_json()["error"]["code"] == "NOT_FOUND"
+
+
+
+def test_web_assets_served(client):
+    for path, kind in (("/js/theme.js", "javascript"), ("/js/api.js", "javascript"), ("/js/app.js", "javascript"),
+                       ("/js/icons.js", "javascript"), ("/css/style.css", "css"),
+                       ("/img/logo.png", "image/png")):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        assert kind in r.content_type

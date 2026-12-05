@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 
+import manage
+from bapgyeol.notifications.service import meal_message
 from conftest import PASSWORD, add_device, make_owner
 
 
@@ -15,7 +17,7 @@ def err(r):
 def test_signup_and_login_shape(client, sql):
     add_device(sql)
     r = client.post("/api/v1/auth/signup", json={
-        "email": "a@example.com", "password": PASSWORD, "name": "여은혜", "device_code": "BG-0001"})
+        "email": "a@example.com", "password": PASSWORD, "name": "여은혜", "pet_name": "초코", "device_code": "BG-0001"})
     assert r.status_code == 201
     assert r.get_json() == {"success": True, "data": {"user_id": 1, "name": "여은혜"}}
     # 기기가 보호자와 연결된다
@@ -24,7 +26,7 @@ def test_signup_and_login_shape(client, sql):
     r = client.post("/api/v1/auth/login", json={"email": "a@example.com", "password": PASSWORD})
     d = r.get_json()["data"]
     assert r.status_code == 200
-    assert d["expires_in"] == 86400 and d["user"] == {"id": 1, "name": "여은혜"} and d["token"]
+    assert d["expires_in"] == 86400 and d["user"] == {"id": 1, "name": "여은혜", "pet_name": "초코"} and d["token"]
 
 
 def test_password_is_hashed(client, sql):
@@ -46,7 +48,7 @@ def test_signup_validation(client, sql):
     r = client.post("/api/v1/auth/signup", json={"email": "bad", "password": "short", "name": "", "device_code": "BG-0001"})
     e = err(r)
     assert r.status_code == 400 and e["code"] == "VALIDATION_ERROR"
-    assert {f["field"] for f in e["fields"]} == {"email", "password", "name"}
+    assert {f["field"] for f in e["fields"]} == {"email", "password", "name", "pet_name"}
     # JSON이 아닌 본문
     r = client.post("/api/v1/auth/signup", data="x", content_type="text/plain")
     assert r.status_code == 400 and err(r)["code"] == "VALIDATION_ERROR"
@@ -55,7 +57,7 @@ def test_signup_validation(client, sql):
 def test_signup_errors(client, sql):
     make_owner(client, sql)  # owner@example.com + BG-0001
     add_device(sql, "BG-0002")
-    body = {"password": PASSWORD, "name": "x"}
+    body = {"password": PASSWORD, "name": "x", "pet_name": "초코"}
     r = client.post("/api/v1/auth/signup", json={**body, "email": "owner@example.com", "device_code": "BG-0002"})
     assert r.status_code == 409 and err(r)["code"] == "EMAIL_EXISTS"
     r = client.post("/api/v1/auth/signup", json={**body, "email": "n@example.com", "device_code": "NOPE"})
@@ -130,3 +132,112 @@ def test_push_subscription_placeholder(owner):
     assert r.status_code == 501 and err(r)["code"] == "NOT_IMPLEMENTED"
     r = owner.post("/push-subscriptions", {"endpoint": "https://push.example"})
     assert r.status_code == 400 and err(r)["code"] == "VALIDATION_ERROR"
+
+
+# ---- 계정 정보 (6-13~6-15) ----
+
+def test_account_info(client, owner):
+    d = owner.get("/account").get_json()["data"]
+    assert d["email"] == "owner@example.com" and d["name"] == "보호자" and d["pet_name"] == "초코"
+    assert d["device"]["device_code"] == "BG-0001" and d["device"]["linked_at"].endswith("+09:00")
+    assert "password" not in str(d)
+    for method, path in (("get", "/account"), ("put", "/account/password"), ("put", "/account/device"),
+                         ("put", "/account/pet")):
+        assert getattr(client, method)("/api/v1" + path).status_code == 401
+
+
+def test_change_password(client, owner):
+    r = owner.put("/account/password", {"current_password": "wrong-pass", "new_password": "new-pass-5678"})
+    assert r.status_code == 400 and err(r)["code"] == "PASSWORD_INCORRECT"
+    r = owner.put("/account/password", {"current_password": PASSWORD, "new_password": "short"})
+    assert r.status_code == 400 and err(r)["fields"][0]["field"] == "new_password"
+
+    r = owner.put("/account/password", {"current_password": PASSWORD, "new_password": " new pass 5678! "})
+    assert r.status_code == 200
+    assert owner.get("/account").status_code == 200  # 로그인 유지
+    login = lambda p: client.post("/api/v1/auth/login", json={"email": "owner@example.com", "password": p})
+    assert login(PASSWORD).status_code == 401
+    assert login(" new pass 5678! ").status_code == 200  # 앞뒤 공백도 비밀번호다
+
+
+def test_change_device_moves_records_and_settings(client, sql, owner, clock):
+    owner.configure(daily=400, per_meal=80, interval=120)
+    fid = owner.full_meal(clock.t - timedelta(minutes=20))
+    new_key = add_device(sql, "BG-0002", "key-BG-0002")
+
+    r = owner.put("/account/device", {"device_code": "BG-0002"})
+    assert r.status_code == 200 and r.get_json()["data"]["device"]["device_code"] == "BG-0002"
+    assert [f["id"] for f in owner.get("/feedings").get_json()["data"]["items"]] == [fid]
+    assert owner.get("/settings").get_json()["data"]["per_meal_g"] == 80
+
+    get_settings = lambda key: client.get("/api/v1/device/settings", headers={"X-Device-Key": key}).get_json()["data"]
+    assert get_settings(new_key)["daily_max_g"] == 400
+    assert get_settings(owner.key) is None
+
+    # 이전 급식기는 다른 보호자가 쓸 수 있고, 내 기록은 보이지 않는다
+    r = client.post("/api/v1/auth/signup", json={
+        "email": "next@example.com", "password": PASSWORD, "name": "다음", "pet_name": "콩", "device_code": "BG-0001"})
+    assert r.status_code == 201
+    token = client.post("/api/v1/auth/login", json={
+        "email": "next@example.com", "password": PASSWORD}).get_json()["data"]["token"]
+    r = client.get("/api/v1/feedings", headers={"Authorization": f"Bearer {token}"})
+    assert r.get_json()["data"]["items"] == []
+
+
+def test_change_device_errors(client, sql, owner, clock):
+    make_owner(client, sql, email="other@example.com", code="BG-0002")
+    add_device(sql, "BG-0003", "key-BG-0003")
+    for code, status, name in (("NOPE", 400, "DEVICE_CODE_INVALID"), ("BG-0002", 409, "DEVICE_ALREADY_LINKED"),
+                               ("BG-0001", 409, "CONFLICT"), ("", 400, "VALIDATION_ERROR")):
+        r = owner.put("/account/device", {"device_code": code})
+        assert r.status_code == status and err(r)["code"] == name, code
+    # 식사 중에는 바꿀 수 없다
+    owner.configure()
+    owner.feed(clock.t)
+    r = owner.put("/account/device", {"device_code": "BG-0003"})
+    assert r.status_code == 409 and err(r)["code"] == "CONFLICT"
+    assert owner.get("/account").get_json()["data"]["device"]["device_code"] == "BG-0001"
+
+
+def test_change_pet_name(owner, sql, clock):
+    assert owner.put("/account/pet", {"pet_name": ""}).status_code == 400
+    assert owner.put("/account/pet", {"pet_name": "가" * 21}).status_code == 400
+    r = owner.put("/account/pet", {"pet_name": " 콩 "})
+    assert r.status_code == 200 and r.get_json()["data"]["pet_name"] == "콩"
+    owner.configure()
+    owner.full_meal(clock.t - timedelta(minutes=20))
+    message = lambda: owner.get("/notifications").get_json()["data"]["items"][0]["message"]
+    assert message().startswith("콩이가 오") and message().endswith("98g 잘 먹었어요.")
+
+
+def test_meal_message_names():
+    at = datetime(2026, 12, 4, 8, 12)
+    assert meal_message(at, 98, "초코") == "초코가 오전 8:12에 98g 잘 먹었어요."
+    assert meal_message(at, 98, "봄") == "봄이가 오전 8:12에 98g 잘 먹었어요."
+    assert meal_message(at, 98, "Max") == "Max가 오전 8:12에 98g 잘 먹었어요."
+    assert meal_message(at, 0, "초코") == "초코가 오전 8:12까지 먹지 않아 남은 사료를 회수했어요."
+    assert meal_message(at, 98, None) == "오전 8:12에 98g 잘 먹었어요."  # 이름을 받기 전에 가입한 계정
+
+
+def test_migrate_adds_pet_name_once(app, sql):
+    sql("ALTER TABLE users DROP COLUMN pet_name")
+    assert manage.migrate(app.config["DB_NAME"]) == ["users.pet_name"]
+    assert manage.migrate(app.config["DB_NAME"]) == []
+
+
+def test_password_rule(client, sql, owner):
+    add_device(sql, "BG-0002", "key-BG-0002")
+    body = {"email": "n@example.com", "name": "x", "pet_name": "초코", "device_code": "BG-0002"}
+    for bad in ("abcdefgh", "12345678", "abcd1234", "abcd!!!!", "1234!!!!", "비밀번호1234!", "a1!", "abcd 1234"):
+        for r, field in ((client.post("/api/v1/auth/signup", json={**body, "password": bad}), "password"),
+                         (owner.put("/account/password", {"current_password": PASSWORD, "new_password": bad}), "new_password")):
+            assert r.status_code == 400 and [f["field"] for f in err(r)["fields"]] == [field], bad
+    assert client.post("/api/v1/auth/signup", json={**body, "password": "abcd123!"}).status_code == 201
+
+
+def test_old_password_can_still_login(client, sql, owner):
+    """규칙이 생기기 전에 정한 비밀번호로도 로그인할 수 있다."""
+    import bcrypt
+    sql("UPDATE users SET password_hash = %s", (bcrypt.hashpw(b"oldpassword", bcrypt.gensalt(4)).decode(),))
+    r = client.post("/api/v1/auth/login", json={"email": "owner@example.com", "password": "oldpassword"})
+    assert r.status_code == 200

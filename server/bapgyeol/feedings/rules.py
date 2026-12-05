@@ -10,13 +10,18 @@ ACTIVE = ("in_progress", "done")  # 오늘 준 양·급식 간격 계산에 들�
 
 def close_stale_feedings(device_id):
     """요청 후 40분이 지나도 식사 결과가 없는 in_progress 기록을 done으로 닫는다.
+    강아지가 갈 때까지 회수를 미루므로, 급식기가 켜져 있고 식사 중·회수 중이면 닫지 않는다.
     식사 끝 시각과 먹은 양은 비우고, 알림은 만들지 않는다.
     따로 도는 작업 없이, 급식 요청·보고와 기록 조회 때 먼저 부른다."""
-    limit = timeutil.now() - timedelta(minutes=current_app.config["MEAL_CLOSE_MIN"])
+    now = timeutil.now()
+    limit = now - timedelta(minutes=current_app.config["MEAL_CLOSE_MIN"])
+    online_since = now - timedelta(seconds=current_app.config["ONLINE_WINDOW_SEC"])
     db.execute(
         "UPDATE feedings SET result = 'done', eat_ended_at = NULL, eaten_g = NULL "
-        "WHERE device_id = %s AND result = 'in_progress' AND requested_at <= %s",
-        (device_id, limit),
+        "WHERE device_id = %s AND result = 'in_progress' AND requested_at <= %s "
+        "AND NOT EXISTS (SELECT 1 FROM device_status s WHERE s.device_id = feedings.device_id "
+        "AND s.state IN ('eating','retrieving') AND s.last_seen_at >= %s)",
+        (device_id, limit, online_since),
     )
 
 

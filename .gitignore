@@ -7,3 +7,5 @@ device/sim/*.key
 *.key
 .DS_Store
 88Ag9-handoff.zip
+CLAUDE.md
+.claude/

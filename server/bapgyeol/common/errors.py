@@ -51,7 +51,7 @@ class Validator:
         if not isinstance(v, str):
             self.fail(name, "문자열이 아님")
             return None
-        v = v.strip() if name != "password" else v
+        v = v if name.endswith("password") else v.strip()
         if len(v) < min_len:
             self.fail(name, f"{min_len}자 이상" if min_len > 1 else "필수값")
             return None

@@ -9,6 +9,7 @@ from ..common.auth import device_required
 from ..common.errors import ApiError, Validator, ok
 from ..common.http import body
 from ..notifications.service import create_notification, meal_message
+from ..accounts.service import pet_name_of
 from ..settings.service import get_settings
 from ..status.service import set_device_status
 from .rules import close_stale_feedings, decide_reject_reason
@@ -157,6 +158,6 @@ def report_meal(feeding_id):
         (started, ended, eaten, left, timeutil.now(), feeding_id),
     )
     nid = create_notification(
-        g.device_user_id, "MEAL_DONE", "식사 완료", meal_message(ended, eaten), feeding_id,
+        g.device_user_id, "MEAL_DONE", "식사 완료", meal_message(ended, eaten, pet_name_of(g.device_user_id)), feeding_id,
     )
     return ok({"feeding_id": feeding_id, "notification_id": nid})

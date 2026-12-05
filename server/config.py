@@ -50,7 +50,7 @@ class Config:
     BCRYPT_ROUNDS = _env("BAPGYEOL_BCRYPT_ROUNDS", 12, int)
 
     # 계산 규칙 (04-db-design 6, 02-features 6)
-    MEAL_CLOSE_MIN = _env("BAPGYEOL_MEAL_CLOSE_MIN", 40, int)      # 식사 30분 + 회수 10분
+    MEAL_CLOSE_MIN = _env("BAPGYEOL_MEAL_CLOSE_MIN", 40, int)      # 급식기가 꺼졌거나 식사·회수 중이 아닐 때만 닫는다
     ONLINE_WINDOW_SEC = _env("BAPGYEOL_ONLINE_WINDOW_SEC", 30, int)
     HIGH_TEMP_C = _env("BAPGYEOL_HIGH_TEMP_C", 30.0, float)
     HIGH_HUMIDITY_PCT = _env("BAPGYEOL_HIGH_HUMIDITY_PCT", 65.0, float)

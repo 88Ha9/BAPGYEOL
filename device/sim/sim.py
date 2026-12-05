@@ -4,10 +4,10 @@
   python device/sim/sim.py run reject_interval  정상 식사 뒤 바로 다시 요청 → TOO_SOON
   python device/sim/sim.py storage              사료통 온도·습도·무게를 1분마다 보고 (Ctrl+C로 끝)
 
-시나리오: normal, partial, no_eat, dispense_fail,
+시나리오: normal, partial, no_eat, stay, dispense_fail,
           reject_daily, reject_interval, reject_eating, reject_no_food, reject_device_error
 
-시각: 실제로 30분을 기다리지 않도록 '가짜 시계'를 쓴다. 지금 시각에서 시작해서
+시각: 실제로 20분을 기다리지 않도록 '가짜 시계'를 쓴다. 지금 시각에서 시작해서
 식사 시간(예: 12분)만큼 앞으로 간다. 서버로 보내는 requested_at·식사 시각이 이 시계의 값이다.
 기기 키는 --key-file(기본 device/sim/BG-0001.key) 또는 BAPGYEOL_DEVICE_KEY 환경변수로 준다.
 키는 화면과 로그에 찍지 않는다.
@@ -26,13 +26,17 @@ import requests
 
 KST = ZoneInfo("Asia/Seoul")
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+from feeder import config as feeder_config  # noqa: E402
+from feeder.leave_check import wait_until_gone  # noqa: E402
 
 SCENARIOS = (
-    "normal", "partial", "no_eat", "dispense_fail",
+    "normal", "partial", "no_eat", "stay", "dispense_fail",
     "reject_daily", "reject_interval", "reject_eating", "reject_no_food", "reject_device_error",
 )
 
-MAX_MEAL_MIN = 30  # 최대 식사 시간 (02-features 6)
+
 
 
 class SimError(Exception):
@@ -139,8 +143,12 @@ class FakeFeeder:
             self.out(f"  배출: 사료통 {before}g → {after}g, 나간 양 {body['dispensed_g']}g")
         return data, body.get("dispensed_g", 0)
 
-    def eat_and_retrieve(self, feeding_id, dispensed_g, eat_ratio, eat_minutes=12):
-        """식사 → 회수 → 결과 보고. eat_ratio=0이면 30분 동안 안 먹고 회수."""
+    def eat_and_retrieve(self, feeding_id, dispensed_g, eat_ratio, eat_minutes=12, stay_minutes=15):
+        """식사 → 회수 → 결과 보고. eat_ratio=0이면 안 먹고 회수.
+        강아지는 배출 뒤 stay_minutes분 동안 그릇 앞에 있다가 간다.
+        급식기는 feeder.leave_check 규칙대로 확인하고 회수한다."""
+        dispensed_at = self.clock.now()
+        leaves_at = dispensed_at + timedelta(minutes=stay_minutes)
         self.status("eating")
         if eat_ratio > 0:
             self.clock.advance(seconds=30)
@@ -150,11 +158,15 @@ class FakeFeeder:
             eaten_g = round(dispensed_g * eat_ratio)
             self.out(f"  식사: {started[11:16]} ~ {ended[11:16]}")
         else:
-            self.clock.advance(minutes=MAX_MEAL_MIN)
-            started = None
-            ended = self.clock.iso()
+            started = ended = None
             eaten_g = 0
-            self.out(f"  {MAX_MEAL_MIN}분 동안 먹지 않음")
+            self.out("  먹지 않음")
+        self.clock.t = dispensed_at
+        checks = wait_until_gone(lambda: self.clock.now() >= leaves_at,
+                                 lambda sec: self.clock.advance(seconds=sec))
+        waited = int((self.clock.now() - dispensed_at).total_seconds() // 60)
+        self.out(f"  {checks}번째 확인에서 강아지가 간 것을 확인 (배출 {waited}분 뒤)")
+        ended = ended or self.clock.iso()  # 안 먹었으면 회수 시각
         left_g = dispensed_g - eaten_g  # 회수 직전 그릇 무게
         self.status("retrieving")
         self.clock.advance(minutes=1)
@@ -165,7 +177,7 @@ class FakeFeeder:
         self.status("idle")
         return data, eaten_g, left_g
 
-    def full_cycle(self, eat_ratio=0.96, fail=False):
+    def full_cycle(self, eat_ratio=0.96, fail=False, stay_minutes=15):
         self.status("idle")
         req = self.request_feed()
         result = {"request": req}
@@ -176,7 +188,8 @@ class FakeFeeder:
         if fail:
             return result
         self.report_storage()
-        meal, eaten, left = self.eat_and_retrieve(req["feeding_id"], dispensed, eat_ratio)
+        meal, eaten, left = self.eat_and_retrieve(req["feeding_id"], dispensed, eat_ratio,
+                                                 stay_minutes=stay_minutes)
         result.update(meal=meal, eaten_g=eaten, left_g=left)
         return result
 
@@ -191,6 +204,8 @@ def run_scenario(feeder, name):
         return feeder.full_cycle(eat_ratio=0.6)
     if name == "no_eat":
         return feeder.full_cycle(eat_ratio=0)
+    if name == "stay":  # 강아지가 47분 동안 그릇 앞에 있다가 간다 → 50분 뒤 확인에서 회수
+        return feeder.full_cycle(eat_ratio=0.96, stay_minutes=47)
     if name == "dispense_fail":
         return feeder.full_cycle(fail=True)
 

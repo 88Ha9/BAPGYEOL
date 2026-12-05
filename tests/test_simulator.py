@@ -53,6 +53,16 @@ def test_no_eat(setup):
     assert item["eat_started_at"] is None and item["eat_ended_at"] is not None
 
 
+def test_dog_stays(setup):
+    """강아지가 47분 있다가 가면 20·25·…·50분에 확인하고 50분 뒤 회수한다. 서버는 기록을 닫지 않는다."""
+    owner, feeder, lines = setup
+    owner.configure()
+    r = sim.run_scenario(feeder, "stay")
+    item = owner.get(f"/feedings/{r['request']['feeding_id']}").get_json()["data"]
+    assert item["result"] == "done" and item["eaten_g"] == r["eaten_g"] > 0
+    assert any("7번째 확인" in l and "50분 뒤" in l for l in lines)
+
+
 def test_dispense_fail(setup):
     owner, feeder, _ = setup
     owner.configure()
@@ -139,4 +149,4 @@ def test_completion_criteria(setup):
     assert len(notes) == 1  # 거절은 알림을 만들지 않는다
     n = notes[0]
     assert n["type"] == "MEAL_DONE" and n["data"]["feeding_id"] == done["id"]
-    assert n["message"] == f"오전 1:{done['eat_ended_at'][14:16]}에 {done['eaten_g']}g 잘 먹었어요."
+    assert n["message"] == f"초코가 오전 1:{done['eat_ended_at'][14:16]}에 {done['eaten_g']}g 잘 먹었어요."

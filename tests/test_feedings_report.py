@@ -139,7 +139,7 @@ def test_meal_done_notification(owner, fed):
     assert len(items) == 1
     n = items[0]
     assert n["id"] == nid and n["type"] == "MEAL_DONE" and n["title"] == "식사 완료"
-    assert n["message"] == "오전 8:12에 98g 잘 먹었어요."
+    assert n["message"] == "초코가 오전 8:12에 98g 잘 먹었어요."
     assert n["data"] == {"feeding_id": fid, "eat_ended_at": end.isoformat() + "+09:00", "eaten_g": 98}
     assert n["is_read"] is False and n["created_at"].endswith("+09:00")
 
@@ -148,7 +148,7 @@ def test_afternoon_message(owner, fed):
     fid, at = fed
     end = at.replace(hour=13, minute=5, second=0)
     owner.meal(fid, end - timedelta(minutes=5), end, 98, 4)
-    assert owner.get("/notifications").get_json()["data"]["items"][0]["message"] == "오후 1:05에 98g 잘 먹었어요."
+    assert owner.get("/notifications").get_json()["data"]["items"][0]["message"] == "초코가 오후 1:05에 98g 잘 먹었어요."
 
 
 def test_dispense_failed_notification_and_status(owner, clock):
@@ -216,6 +216,39 @@ def test_close_after_40_minutes(owner, clock, sql):
     s = owner.get("/feedings/summary").get_json()["data"]
     assert s["meal_count"] == 1 and s["total_dispensed_g"] == 102 and s["total_eaten_g"] == 0
     assert s["last_meal"] is None
+
+
+@pytest.mark.parametrize("state", ["eating", "retrieving"])
+def test_not_closed_while_device_waits(owner, clock, state):
+    """강아지가 갈 때까지 기다리는 동안은 40분이 지나도 닫지 않고, 식사 결과를 받는다."""
+    owner.configure(300, 100, 1)
+    at = clock.t
+    fid = owner.feed(at, local_id="long")["feeding_id"]
+    owner.dispense(fid)
+    clock.set(at + timedelta(minutes=70))
+    owner.dev("POST", "/status", {"state": state, "error_code": None})
+    clock.advance(seconds=30)
+    assert owner.get(f"/feedings/{fid}").get_json()["data"]["result"] == "in_progress"
+    assert owner.feed(clock.t, local_id="x")["reason"] == "EATING"
+    r = owner.meal(fid, at + timedelta(minutes=1), at + timedelta(minutes=12), 98, 4)
+    assert r.status_code == 200
+    item = owner.get(f"/feedings/{fid}").get_json()["data"]
+    assert (item["result"], item["eaten_g"]) == ("done", 98)
+    assert len(owner.get("/notifications").get_json()["data"]["items"]) == 1
+
+
+@pytest.mark.parametrize("state,after_sec", [("eating", 31), ("idle", 0), ("error", 0)])
+def test_closed_when_device_gone_or_not_eating(owner, clock, state, after_sec):
+    """보고가 끊겼거나(30초 초과) 식사·회수 중이 아니면 40분 뒤 닫는다."""
+    owner.configure(300, 100, 1)
+    at = clock.t
+    fid = owner.feed(at, local_id="gone")["feeding_id"]
+    owner.dispense(fid)
+    clock.set(at + timedelta(minutes=50))
+    owner.dev("POST", "/status", {"state": state, "error_code": "CAMERA_ERROR" if state == "error" else None})
+    clock.advance(seconds=after_sec)
+    item = owner.get(f"/feedings/{fid}").get_json()["data"]
+    assert item["result"] == "done" and item["eaten_g"] is None
 
 
 def test_close_runs_on_feed_request(owner, clock):
