@@ -9,3 +9,9 @@ device/sim/*.key
 88Ag9-handoff.zip
 CLAUDE.md
 .claude/
+device/.env
+device/.venv-ai/
+
+# AI 시험용 사진 (웹에서 받은 것, 올리지 않는다)
+device/test_images/
+device/models/

@@ -360,11 +360,11 @@ main:has(.off) { max-width: none; min-height: 100vh; padding-bottom: 32px; }
 
   /* 급식 설정 */
   .set-grid { display: grid; grid-template-columns: minmax(0, 304fr) minmax(0, 704fr); column-gap: 80px; }
-  .set-summary { margin: 40px 0 0; }
+  .set-summary { margin: 21px 0 0; /* Figma: 제목 줄 아래 40px (page-head 아래 여백 22px을 뺀 값) */ }
   .set-summary strong { font-size: 26px; line-height: 40px; }
   .set-summary p + strong { margin-top: 12px; }
   .set-summary strong + p { font-size: 17px; line-height: 26px; margin-top: 12px; }
-  .set-controls { margin-top: 40px; }
+  .set-controls { margin-top: 21px; }
   .set-row { min-height: 104px; }
   .set-row:first-child { min-height: 84px; padding-top: 0; }
   .set-row b, .env-txt b { font-size: 18px; line-height: 27px; }
@@ -381,7 +381,7 @@ main:has(.off) { max-width: none; min-height: 100vh; padding-bottom: 32px; }
   .env-bar { order: 0; grid-column: auto; }
   .env-val { grid-column: 3; font-size: 34px; line-height: 42px; }
   .acc { padding: 28px 0; }
-  .acc:first-child { padding-top: 40px; }
+  .acc:first-child { padding-top: 21px; }
   .acc .h2 { margin: 0; line-height: 52px; }
   .acc-row .note { width: 140px; }
   .acc-row b { font-size: 18px; }
