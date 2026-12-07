@@ -9,6 +9,7 @@
   --brand: #4A3527; --on-brand: #FFFFFF; --control: #ECDECD;
   --side: #ECDECD; --side-text: #2A211B; --side-text-2: #67594D;
   --side-on: #FCFAF7; --on-side-on: #2A211B;
+  --bar: var(--side); --bar-text-2: var(--side-text-2); --bar-on: var(--side-on);   /* 폰 아래 탭 */
   --ok: #4C7A52; --warn: #B4501E; --danger: #B23B2E;
   --shadow: rgba(42,33,27,.16); --scrim: rgba(42,33,27,.35);
   --regular: 400;
@@ -16,18 +17,20 @@
   --num: "Inter", "Noto Sans KR", -apple-system, "Apple SD Gothic Neo", sans-serif;
   --ring: 240px;
 }
-/* 다크: 짙은 남색 바탕에 로고와 같은 살구색을 포인트로만 쓴다. 왼쪽 메뉴도 어둡게 둔다. 가는 글자는 Medium.
-   어느 쪽인지는 js/theme.js가 html의 data-theme에 적는다 */
+/* 다크 (2026-12-07 다시 정함): 짙은 남색 바탕, 살구색 포인트 하나. 로고도 살구색(logo-dark.png)이라
+   메뉴는 바탕보다 한 단계만 밝은 남색으로 두고, 글자는 살짝 따뜻한 흰색, 상태 색은 채도를 낮춰 살구색과 어울리게 한다.
+   가는 글자는 Medium. 어느 쪽인지는 js/theme.js가 html의 data-theme에 적는다 */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0F131A; --card: #1E2631; --line: #344050;
-  --text: #FFFFFF; --text-2: #D2DAE5; --placeholder: #97A4B5;
-  --tint: #F3B57F; --tint-mid: #96775F; --tint-soft: #2A3443; --tint-ink: #F7C79D; --on-tint: #1F1712;
-  --brand: #F7C79D; --on-brand: #1F1712; --control: #2E3A4A;
-  --side: #1A222D; --side-text: #FFFFFF; --side-text-2: #C3CEDB;
-  --side-on: #324052; --on-side-on: #FFFFFF;
-  --ok: #82D9A0; --warn: #FFD966; --danger: #FF9A8F;
-  --shadow: rgba(0,0,0,.5); --scrim: rgba(4,7,12,.7);
+  --bg: #11151C; --card: #1A2029; --line: #2C3440;
+  --text: #F4EFE9; --text-2: #B8BFC9; --placeholder: #8C95A1;
+  --tint: #F3B57F; --tint-mid: #9A7656; --tint-soft: #272E39; --tint-ink: #F7C79D; --on-tint: #1F1712;
+  --brand: #F7C79D; --on-brand: #1F1712; --control: #252C37;
+  --side: #1A2029; --side-text: #F4EFE9; --side-text-2: #B8BFC9;
+  --side-on: #2A323F; --on-side-on: #F4EFE9;
+  --bar: var(--side); --bar-text-2: var(--side-text-2); --bar-on: var(--side-on);
+  --ok: #93C9A0; --warn: #F2C46B; --danger: #EE8F84;
+  --shadow: rgba(0,0,0,.5); --scrim: rgba(5,7,10,.7);
   --regular: 500;
 }
 
@@ -62,6 +65,11 @@ main { max-width: 520px; margin: 0 auto; padding: 16px 20px 120px; }
 /* 이름과 로고: 모든 화면에 "밥결"이 보인다 */
 .brand { display: flex; align-items: center; gap: 12px; font-size: 24px; line-height: 34px; font-weight: 700; }
 .brand img { width: 52px; height: 52px; display: block; flex: none; }
+:root[data-theme="dark"] .brand .logo-light, :root:not([data-theme="dark"]) .brand .logo-dark { display: none; }
+/* 시연용 계정 표시 (2026-12-07) */
+.demo-tag { display: inline-block; margin-left: 10px; padding: 0 10px; vertical-align: middle;
+  border: 1px solid var(--warn); border-radius: 999px; color: var(--warn); font-size: 14px; line-height: 24px; font-weight: 500; }
+.demo-tag[hidden] { display: none; }
 .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 20px; }
 .tools { display: flex; gap: 4px; }
 .topbar .tools { margin-right: -10px; }
@@ -254,9 +262,9 @@ main { max-width: 520px; margin: 0 auto; padding: 16px 20px 120px; }
 .logout { display: flex; align-items: center; gap: 8px; height: 44px; font-weight: 500; white-space: nowrap; }
 
 /* 탭바 (폰) */
-.tabbar { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100% - 32px); max-width: 480px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 6px; border-radius: 20px; background: var(--side); box-shadow: 0 6px 20px var(--shadow); z-index: 10; }
-.tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 5px; border-radius: 14px; color: var(--side-text-2); text-decoration: none; font-size: 14px; line-height: 20px; font-weight: 500; }
-.tabbar a.on { background: var(--side-on); color: var(--on-side-on); font-weight: 700; }
+.tabbar { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100% - 32px); max-width: 480px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 6px; border-radius: 20px; background: var(--bar); box-shadow: 0 6px 20px var(--shadow); z-index: 10; }
+.tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 5px; border-radius: 14px; color: var(--bar-text-2); text-decoration: none; font-size: 14px; line-height: 20px; font-weight: 500; }
+.tabbar a.on { background: var(--bar-on); color: var(--on-side-on); font-weight: 700; }
 .sidebar { display: none; }
 
 /* 시트 */

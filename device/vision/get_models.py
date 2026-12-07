@@ -1,9 +1,9 @@
-"""모델 파일 2개를 Hugging Face에서 device/models/에 받는다. 처음 한 번만 하면 된다.
+"""모델 파일 3개(강아지 2개는 Hugging Face, 시연용 사람 1개는 GitHub)를 device/models/에 받는다. 처음 한 번만 하면 된다.
 
   python -m vision.get_models        (device 폴더에서)
 
 정해 둔 버전(revision)만 받고, 받은 파일의 SHA-256이 설정과 다르면 지운다.
-best.pt는 열 때 코드가 실행될 수 있는 형식(pickle)이라, 검사한 그 파일만 쓴다.
+best.pt·yolo11n-pose.pt는 열 때 코드가 실행될 수 있는 형식(pickle)이라, 검사한 그 파일만 쓴다.
 """
 import hashlib
 import sys
@@ -36,17 +36,27 @@ def verified_path(name):
     return p
 
 
-def main():
+def _download(m, p):
+    """Hugging Face(repo·revision) 또는 고정 주소(url)에서 받는다."""
+    if "url" in m:
+        import urllib.request
+        p.parent.mkdir(parents=True, exist_ok=True)
+        urllib.request.urlretrieve(m["url"], p)
+        return p
     from huggingface_hub import hf_hub_download
+    return Path(hf_hub_download(m["repo"], m["file"], revision=m["revision"], local_dir=p.parent))
+
+
+def main():
     for name, m in config.MODELS.items():
         p = path_of(name)
         if p.exists() and sha256(p) == m["sha256"]:
             print(f"{name}: 이미 있음 ({p})")
             continue
-        got = Path(hf_hub_download(m["repo"], m["file"], revision=m["revision"], local_dir=p.parent))
+        got = _download(m, p)
         if sha256(got) != m["sha256"]:
             got.unlink()
-            sys.exit(f"{name}: 받은 파일이 정해 둔 것과 달라 지웠습니다 ({m['repo']})")
+            sys.exit(f"{name}: 받은 파일이 정해 둔 것과 달라 지웠습니다 ({m.get('repo') or m['url']})")
         print(f"{name}: 받음 ({got})")
 
 

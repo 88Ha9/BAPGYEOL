@@ -13,7 +13,7 @@ def test_put_and_get_settings(owner):
     assert d["daily_max_g"] == 300 and d["per_meal_g"] == 100 and d["min_interval_min"] == 180
     assert d["updated_at"].endswith("+09:00")
     assert owner.get("/settings").get_json()["data"] == d
-    assert owner.dev("GET", "/settings").get_json()["data"] == d
+    assert owner.dev("GET", "/settings").get_json()["data"] == {**d, "demo": False}   # 급식기에는 시연 여부도 준다
     d2 = owner.configure(250, 50, 60)
     assert d2["per_meal_g"] == 50
 

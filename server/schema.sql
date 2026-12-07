@@ -7,6 +7,7 @@ CREATE TABLE users (
   password_hash VARCHAR(255) NOT NULL,
   name VARCHAR(50) NOT NULL,
   pet_name VARCHAR(20) NULL,
+  demo_mode TINYINT(1) NOT NULL DEFAULT 0,  -- 시연용 계정. 연결된 급식기가 사람 앉기·짧은 시간으로 돈다 (2026-12-07)
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

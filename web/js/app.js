@@ -48,7 +48,8 @@
     return esc(c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? `${n}이` : n) + suffix;
   }
 
-  const BRAND = '<div class="brand"><img src="/img/logo.png" alt="">밥결</div>';
+  // 로고는 밝은 화면·어두운 화면용 두 장을 두고 CSS가 하나만 보여 준다
+  const BRAND = '<div class="brand"><img class="logo-light" src="/img/logo.png" alt=""><img class="logo-dark" src="/img/logo-dark.png" alt="">밥결</div>';
   // 밝은 화면에서는 달, 어두운 화면에서는 해를 보여 준다
   const THEME_BTN = `<button type="button" class="icon-btn theme-btn" data-theme-btn aria-label="어두운 화면" aria-pressed="false">
     <span class="to-dark">${Icon.moon}</span><span class="to-light">${Icon.sun}</span></button>`;
@@ -332,11 +333,15 @@
     app.innerHTML = `
       ${topbar(bell)}
       <div class="home-head"><div><p class="note hello">안녕하세요, ${esc(name || "보호자")}님</p>
-        <h1 class="title">오늘의 밥결</h1></div><div class="tools only-pc">${THEME_BTN}${bell}</div></div>
+        <h1 class="title">오늘의 밥결<span class="demo-tag" data-demo hidden>시연 모드</span></h1></div><div class="tools only-pc">${THEME_BTN}${bell}</div></div>
       <div id="home-body">${homeSkeleton()}</div>`;
     app.querySelectorAll("[data-bell]").forEach((b) => (b.onclick = openNotifications));
     // 다른 기기에서 바꾼 이름도 맞춘다
-    Api.account().then((x) => { store.set(KEY.pet, x.pet_name); store.set(KEY.name, x.name); }).catch(() => {});
+    // 시연용 계정이면 "시연 모드"를 보여 준다 (서버 users.demo_mode, 2026-12-07)
+    Api.account().then((x) => {
+      store.set(KEY.pet, x.pet_name); store.set(KEY.name, x.name);
+      app.querySelectorAll("[data-demo]").forEach((t) => (t.hidden = !x.demo));
+    }).catch(() => {});
     refreshHome();
     state.timer = setInterval(refreshHome, POLL_MS);
   }

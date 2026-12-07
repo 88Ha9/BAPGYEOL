@@ -5,7 +5,7 @@ from ..common import db, timeutil
 from ..common.auth import device_required, user_required
 from ..common.errors import Validator, ok
 from ..common.http import body, require_device
-from .service import get_settings, settings_out
+from .service import get_settings, is_demo_device, settings_out
 
 user_bp = Blueprint("settings_user", __name__)
 device_bp = Blueprint("settings_device", __name__)
@@ -45,4 +45,7 @@ def user_put_settings():
 @device_bp.get("/settings")
 @device_required
 def device_get_settings():
-    return ok(settings_out(get_settings(g.device_id)))
+    data = settings_out(get_settings(g.device_id))
+    if data is not None:
+        data["demo"] = is_demo_device(g.device_id)  # 시연용 계정이면 사람 앉기·짧은 시간 (2026-12-07)
+    return ok(data)

@@ -46,6 +46,7 @@ erDiagram
 | password_hash | VARCHAR(255) | 암호화한 비밀번호. 원문은 저장하지 않는다. ★ bcrypt (2026-11-30) |
 | name | VARCHAR(50) | 보호자 이름 |
 | pet_name | VARCHAR(20) | ★ 반려견 이름. 가입할 때 받는다. 이름을 받기 전에 가입한 계정은 비어 있다 (2026-12-04) |
+| demo_mode | TINYINT(1) | ★ 시연용 계정이면 1 (기본 0). 연결된 급식기가 사람 앉기·짧은 시간으로 돈다. `manage.py demo 이메일 on/off`로만 바꾼다 (2026-12-07) |
 | created_at | DATETIME | 가입 시각 |
 
 ### 4-2. devices

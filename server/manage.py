@@ -3,6 +3,7 @@
   python server/manage.py init-db [--db 이름] [--reset]   schema.sql로 테이블을 만든다
   python server/manage.py migrate                         이미 있는 DB에 새로 생긴 컬럼만 더한다 (기록은 그대로)
   python server/manage.py add-device 기기코드              급식기를 등록하고 기기 키를 한 번만 보여준다
+  python server/manage.py demo 이메일 on|off               시연용 계정으로 표시하거나 끈다 (발표 시연용)
 
 기기 키는 DB에 SHA-256 해시로만 저장한다. 키를 잃어버리면 새 기기 코드로 다시 등록한다.
 """
@@ -56,6 +57,7 @@ def init_db(db_name, reset=False):
 # 처음 만든 뒤에 더한 컬럼. (테이블, 컬럼, 정의)
 NEW_COLUMNS = (
     ("users", "pet_name", "VARCHAR(20) NULL AFTER name"),  # 2026-12-04 반려견 이름
+    ("users", "demo_mode", "TINYINT(1) NOT NULL DEFAULT 0 AFTER pet_name"),  # 2026-12-07 시연용 계정
 )
 
 
@@ -93,6 +95,21 @@ def add_device(db_name, code):
     return key
 
 
+def set_demo(db_name, email, on):
+    """시연용 표시를 켜거나 끈다. 그 이메일의 계정이 없으면 False"""
+    conn = _connect(db_name)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE email = %s", (email,))
+            if not cur.fetchone():
+                return False
+            cur.execute("UPDATE users SET demo_mode = %s WHERE email = %s", (1 if on else 0, email))
+        conn.commit()
+    finally:
+        conn.close()
+    return True
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--db", default=Config.DB_NAME)
@@ -103,6 +120,9 @@ def main():
     s = sub.add_parser("add-device")
     s.add_argument("device_code")
     s.add_argument("--key-file", help="기기 키를 화면 대신 이 파일에 쓴다 (권한 600)")
+    s = sub.add_parser("demo")
+    s.add_argument("email")
+    s.add_argument("switch", choices=("on", "off"))
     args = p.parse_args()
 
     if args.cmd == "init-db":
@@ -111,6 +131,10 @@ def main():
     elif args.cmd == "migrate":
         added = migrate(args.db)
         print(f"{args.db}: " + (f"{', '.join(added)} 컬럼을 더했습니다." if added else "바꿀 것이 없습니다."))
+    elif args.cmd == "demo":
+        if not set_demo(args.db, args.email, args.switch == "on"):
+            sys.exit("그 이메일의 계정이 없습니다.")
+        print(f"{args.email}: 시연 모드를 {'켰습니다' if args.switch == 'on' else '껐습니다'}.")
     elif args.cmd == "add-device":
         if not 1 <= len(args.device_code) <= 32:
             sys.exit("기기 코드는 1~32자입니다.")

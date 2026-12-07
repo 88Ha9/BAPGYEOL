@@ -22,12 +22,11 @@
 | Raspberry Pi 4 (4GB) | Flask 서버, MySQL, 카메라 AI, 급식 순서, 웹 화면 |
 | Pi 카메라 모듈 | 앉기 인식용 영상 (저장·전송하지 않는다) |
 | STM32 | 로드셀(HX711), 온습도(DHT22), 모터(MG996R), 그릇 위치 스위치 |
-| Arduino UNO R4 WiFi | Pi가 켜져 있는지 확인하고, QR 주소에서 Pi 웹으로 연결 |
 
 ```
-보호자 폰 ─QR→ Arduino ─302→ Pi 웹(가입·대시보드) ⇄ Flask API ⇄ MySQL
-                                                    ↑
-                               Pi 급식 프로그램(카메라 AI) ⇄ STM32(센서·모터)
+보호자 폰·PC ──→ Pi 웹(가입·대시보드) ⇄ Flask API ⇄ MySQL
+                                       ↑
+                  Pi 급식 프로그램(카메라 AI) ⇄ STM32(센서·모터)
 ```
 
 **기술 스택**: Python, Flask, MySQL, OpenCV, HTML·CSS·JavaScript
@@ -53,14 +52,14 @@ web/                   보호자 웹: css/style.css, js/api.js(API), js/icons.js
 device/                Pi 급식기 프로그램
   sim/sim.py             가짜 급식기 (STM32·카메라 없이 서버와 한 바퀴)
 firmware/              STM32 펌웨어
-arduino/               UNO R4 WiFi 스케치
+arduino/               (MVP에서 뺌, 2026-12-07)
 tests/                 pytest
 docs/                  명세서
 ```
 
 ## 시작하기
 
-Python 3.10 이상, MySQL 8 이상. 명령은 모두 프로젝트 폴더에서 실행한다.
+Python 3.10 이상, MySQL 8 이상 또는 MariaDB 10.6 이상. 명령은 모두 프로젝트 폴더에서 실행한다.
 
 ### 1. 설치
 
@@ -81,13 +80,62 @@ DB와 급식기 등록은 서버를 설치하는 사람이 처음 한 번만 한
 ```
 
 - 웹: `http://localhost:8080/`, API: `http://localhost:8080/api/v1`
-- 포트는 `server/.env`의 `BAPGYEOL_PORT`(기본 8080). 바꾸면 아두이노 리다이렉트 주소(`http://<Pi 주소>:8080/`)와 급식기 프로그램의 서버 주소도 같이 바꾼다.
+- 포트는 `server/.env`의 `BAPGYEOL_PORT`(기본 8080). 바꾸면 보호자가 들어가는 주소(`http://<Pi 주소>:8080/`)와 급식기 프로그램의 서버 주소도 같이 바꾼다.
 - 처음에는 웹에서 가입(급식기에 적힌 기기 코드 입력) → 급식 설정 순서로 준비한다. 설정 전에는 급식이 거절된다.
 
-### Raspberry Pi에서 실행
+### Raspberry Pi에 설치하기
 
-1. `git clone` 한 뒤 위 순서를 Pi에서 똑같이 한다. `.env`의 비밀값과 기기 키는 Pi에서 새로 만든다.
-2. 폰에서 `http://<Pi 주소>:8080/`이 열리는지 본다.
+Raspberry Pi 4 (4GB), Raspberry Pi OS 64-bit (Bookworm, Python 3.11) 기준. DB는 Pi OS 기본인 MariaDB를 쓴다(MySQL과 같은 명령·코드로 동작, 제안 2026-12-07). 맥의 개발 DB는 옮기지 않고 Pi에서 새로 만든다.
+
+1. **Pi 준비**: 맥에서 Raspberry Pi Imager로 microSD 카드에 Pi OS를 쓴다(이미 OS가 깔린 Pi면 건너뛴다). 이때 와이파이·SSH·사용자 이름을 정한다. 이름을 `bapgyeol`로 하면 폰에서 `http://bapgyeol.local:8080/`로 들어온다.
+   ```bash
+   sudo apt update && sudo apt full-upgrade -y
+   sudo apt install -y git mariadb-server python3-venv python3-picamera2
+   sudo usermod -aG dialout $USER    # STM32(USB 시리얼) 쓰기 권한. 다시 로그인해야 적용된다
+   ```
+2. **코드 받기**: `git clone <저장소 주소> ~/BAPGYEOL && cd ~/BAPGYEOL`. 이후 명령은 모두 이 폴더에서 한다. 고친 코드는 `git pull`로 받는다.
+3. **서버 설치**
+   ```bash
+   python3 -m venv .venv
+   .venv/bin/pip install -r server/requirements.txt
+   cp server/.env.example server/.env    # DB 비밀번호와 BAPGYEOL_JWT_SECRET을 Pi에서 새로 정해 채운다
+   ```
+4. **DB 만들기**: `sudo mariadb`로 들어가 [server/README.md](server/README.md)의 SQL을 그대로 실행한다. 그다음
+   ```bash
+   .venv/bin/python server/manage.py init-db
+   .venv/bin/python server/manage.py add-device BG-0001 --key-file device/sim/BG-0001.key
+   ```
+5. **카메라 AI 설치**: Pi 카메라(picamera2)는 apt로 깔린 것을 써야 해서 `--system-site-packages`로 만든다. 시간이 오래 걸린다.
+   ```bash
+   cd device
+   python3 -m venv --system-site-packages .venv-ai
+   .venv-ai/bin/pip install -r requirements-ai.txt
+   .venv-ai/bin/python -m vision.get_models
+   rpicam-hello -t 3000              # 카메라가 보이는지
+   .venv-ai/bin/python -m vision.run pi   # 판정과 초당 장수 확인
+   ```
+   picamera2가 numpy 버전 오류를 내면 `.venv-ai/bin/pip install "numpy<2"`로 맞춘다.
+6. **실행** (창 두 개)
+   ```bash
+   .venv/bin/python server/run.py
+   cd device && .venv-ai/bin/python -m feeder.main --camera pi --fake-stm32
+   ```
+   진짜 STM32 연결(WBS 2.4)이 생기면 `--fake-stm32`를 뺀다. 손으로 돌려 보고 잘 되면 Ctrl+C로 끄고 다음 단계로 간다.
+7. **자동 실행**: Pi가 켜지면 서버와 급식기 프로그램이 저절로 시작하고, 멈추면 다시 켜진다. 처음 한 번만 한다.
+   ```bash
+   mkdir -p ~/.config/systemd/user
+   cp device/systemd/*.service ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now bapgyeol-server bapgyeol-feeder
+   sudo loginctl enable-linger $USER    # 로그인하지 않아도 켜지자마자 시작
+   ```
+   - 상태: `systemctl --user status bapgyeol-feeder`, 로그: `journalctl --user -u bapgyeol-feeder -f`
+   - `git pull` 뒤에는 `systemctl --user restart bapgyeol-server bapgyeol-feeder`
+   - 손으로 실행해 볼 때는 먼저 `systemctl --user stop bapgyeol-feeder` (카메라는 한 프로그램만 쓴다)
+8. **보호자 확인**: 폰에서 `http://bapgyeol.local:8080/`(또는 Pi IP)로 가입 → 기기 코드 BG-0001 → 급식 설정. 시연 계정이면 `.venv/bin/python server/manage.py demo <이메일> on`.
+9. **확인할 것**: AI + 서버 + DB를 같이 돌릴 때 초당 장수와 메모리(`htop`). 느리면 `device/feeder/config.py`의 `FRAMES_PER_SEC`를 낮춘다.
+
+아직 정하지 않은 것: Pi 주소 고정 방법.
 
 ## 문서
 

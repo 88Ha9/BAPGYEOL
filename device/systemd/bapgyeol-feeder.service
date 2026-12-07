@@ -1,0 +1,17 @@
+# 밥결 급식기 프로그램 (카메라 + STM32). 서버 다음에 시작하고, 멈추면 10초 뒤 다시 켠다.
+# 진짜 STM32 연결(WBS 2.4)이 생기면 ExecStart의 --fake-stm32 를 뺀다.
+[Unit]
+Description=BAPGYEOL feeder
+After=bapgyeol-server.service
+Wants=bapgyeol-server.service
+
+[Service]
+WorkingDirectory=%h/BAPGYEOL/device
+ExecStartPre=/bin/sleep 5
+ExecStart=%h/BAPGYEOL/device/.venv-ai/bin/python -m feeder.main --camera pi --fake-stm32
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

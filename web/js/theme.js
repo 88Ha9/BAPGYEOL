@@ -13,7 +13,7 @@ const Theme = (() => {
   }
   function set(t) {
     document.documentElement.dataset.theme = t;
-    document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#0F131A" : "#FCFAF7";
+    document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#11151C" : "#FCFAF7";
   }
   function toggle() {
     const t = current() === "dark" ? "light" : "dark";

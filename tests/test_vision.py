@@ -147,3 +147,74 @@ def test_slow_one_bad_frame_breaks_sitting(slow):
 def test_slow_must_stand_up_before_next_request(slow):
     labels = [SIT] * 8 + [NOT_SIT] + [SIT] * 8
     assert len(feed(SitTracker(), labels, fps=1)) == 2
+
+
+def test_slow_gone_needs_3_no_dog_in_a_row(slow):
+    tr = SitTracker()
+    feed(tr, [SIT] * 3, fps=1)
+    feed(tr, [NO_DOG] * 2, start=3, fps=1)
+    assert not tr.gone()                  # 2장만으로는 간 것으로 보지 않는다
+    feed(tr, [NO_DOG], start=5, fps=1)
+    assert tr.gone()
+    feed(tr, [SIT], start=6, fps=1)
+    assert not tr.gone()                  # 돌아오면 다시 센다
+
+
+# ---- 시연 모드: 사람 앉기 (2026-12-07) ----
+from vision.person import PersonPoseDetector, classify_person, person_features  # noqa: E402
+
+
+def coco(shoulder, hip, knee, conf=0.9):
+    """COCO 관절 17개 중 어깨(5,6)·엉덩이(11,12)·무릎(13,14) 높이만 채운다"""
+    k = [(0.0, 0.0, 0.9)] * 17
+    for ids, y in (((5, 6), shoulder), ((11, 12), hip), ((13, 14), knee)):
+        for i in ids:
+            k[i] = (0.0, float(y), conf)
+    return k
+
+
+BOX = (0, 0, 100, 100)
+CROSS_LEGGED = (0.9, BOX, coco(shoulder=10, hip=75, knee=80))    # 아빠다리: 무릎이 엉덩이 높이
+SQUAT = (0.9, BOX, coco(shoulder=10, hip=70, knee=55))           # 쭈그려 앉기: 무릎이 엉덩이보다 위
+STANDING_P = (0.9, BOX, coco(shoulder=20, hip=50, knee=75))      # 서기: 허벅지가 세로
+LYING_P = (0.9, BOX, coco(shoulder=60, hip=62, knee=64))         # 누움: 상체가 눕혀 있음
+UPPER_ONLY = (0.9, BOX, coco(shoulder=10, hip=75, knee=80, conf=0.2))  # 엉덩이·무릎이 안 보임
+
+
+def test_person_features():
+    assert person_features(BOX, CROSS_LEGGED[2]) == pytest.approx({"thigh": 0.05, "torso": 0.65})
+    assert person_features(BOX, UPPER_ONLY[2]) is None
+
+
+@pytest.mark.parametrize("people,expected", [
+    ([], (NO_DOG, 1.0)),
+    ([CROSS_LEGGED], (SIT, 0.9)),
+    ([SQUAT], (SIT, 0.9)),
+    ([STANDING_P], (NOT_SIT, 0.9)),
+    ([LYING_P], (NOT_SIT, 0.9)),
+    ([UPPER_ONLY], (NOT_SIT, 0.9)),
+    ([(0.5, *STANDING_P[1:]), (0.95, *SQUAT[1:])], (SIT, 0.95)),
+])
+def test_classify_person(people, expected):
+    assert classify_person(people) == expected
+
+
+def test_person_detector_reads_ultralytics_result():
+    kp = SimpleNamespace(data=Seq([CROSS_LEGGED[2]]))
+    result = SimpleNamespace(keypoints=kp, boxes=SimpleNamespace(conf=Seq([0.88]), xyxy=Seq([BOX])))
+    det = PersonPoseDetector(model=lambda frame, **kw: [result])
+    assert det.judge("frame") == (SIT, 0.88)
+    empty = SimpleNamespace(keypoints=None, boxes=SimpleNamespace(conf=Seq(), xyxy=Seq()))
+    assert PersonPoseDetector(model=lambda frame, **kw: [empty]).judge("frame") == (NO_DOG, 1.0)
+
+
+def test_person_tracker_uses_lower_confidence():
+    """시연 모드: 사람 확신도 0.7도 앉음으로 센다 (강아지 기준 0.8이면 못 센다)"""
+    from feeder import config as c
+    tr_person, tr_dog = SitTracker(min_conf=c.PERSON_MIN_CONFIDENCE), SitTracker()
+    got_person = got_dog = False
+    for i in range(30):
+        t = i / c.FRAMES_PER_SEC
+        got_person |= tr_person.update(t, SIT, 0.7)
+        got_dog |= tr_dog.update(t, SIT, 0.7)
+    assert got_person and not got_dog

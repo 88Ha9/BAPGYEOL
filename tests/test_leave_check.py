@@ -76,3 +76,10 @@ def test_dog_gone(frames, gone):
 
 def test_config_values():
     assert (config.LEAVE_FIRST_CHECK_MIN, config.LEAVE_RECHECK_MIN, config.RETRIEVE_DELAY_SEC) == (20, 5, 5)
+
+
+def test_demo_checks_at_20_sec_then_every_10_sec():
+    """시연 모드 (2026-12-07): 20초 뒤 처음 보고, 있으면 10초마다, 갔으면 5초 뒤 회수"""
+    f = Fake(gone_from=35)
+    assert wait_until_gone(f.is_gone, f.sleep, demo=True) == 3
+    assert f.looks == [20, 30, 40, 45]

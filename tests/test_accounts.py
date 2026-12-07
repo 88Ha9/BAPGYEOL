@@ -241,3 +241,31 @@ def test_old_password_can_still_login(client, sql, owner):
     sql("UPDATE users SET password_hash = %s", (bcrypt.hashpw(b"oldpassword", bcrypt.gensalt(4)).decode(),))
     r = client.post("/api/v1/auth/login", json={"email": "owner@example.com", "password": "oldpassword"})
     assert r.status_code == 200
+
+
+# ---- 시연 모드 (2026-12-07) ----
+
+def test_demo_mode_only_for_marked_account(app, client, sql, owner):
+    other = make_owner(client, sql, email="other@example.com", code="BG-0002")
+    for o in (owner, other):
+        o.configure()
+    device_settings = lambda o: client.get("/api/v1/device/settings", headers={"X-Device-Key": o.key}).get_json()["data"]
+    # 새로 가입한 계정은 시연 모드가 아니다
+    assert owner.get("/account").get_json()["data"]["demo"] is False
+    assert device_settings(owner)["demo"] is False
+
+    assert manage.set_demo(app.config["DB_NAME"], "owner@example.com", True)
+    assert owner.get("/account").get_json()["data"]["demo"] is True
+    assert device_settings(owner)["demo"] is True
+    assert device_settings(other)["demo"] is False          # 다른 계정은 그대로
+    assert owner.get("/settings").get_json()["data"].get("demo") is None   # 보호자 설정 응답은 그대로
+
+    assert manage.set_demo(app.config["DB_NAME"], "owner@example.com", False)
+    assert device_settings(owner)["demo"] is False
+    assert not manage.set_demo(app.config["DB_NAME"], "nobody@example.com", True)
+
+
+def test_migrate_adds_demo_mode(app, sql):
+    sql("ALTER TABLE users DROP COLUMN demo_mode")
+    assert manage.migrate(app.config["DB_NAME"]) == ["users.demo_mode"]
+    assert manage.migrate(app.config["DB_NAME"]) == []

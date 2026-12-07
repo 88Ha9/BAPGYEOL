@@ -6,12 +6,13 @@ from ..common.errors import ApiError
 
 
 def account_out(user_id):
-    user = db.one("SELECT email, name, pet_name FROM users WHERE id = %s", (user_id,))
+    user = db.one("SELECT email, name, pet_name, demo_mode FROM users WHERE id = %s", (user_id,))
     device = db.one("SELECT device_code, linked_at FROM devices WHERE user_id = %s", (user_id,))
     return {
         "email": user["email"],
         "name": user["name"],
         "pet_name": user["pet_name"],
+        "demo": bool(user["demo_mode"]),
         "device": {
             "device_code": device["device_code"],
             "linked_at": timeutil.to_iso(device["linked_at"]),
