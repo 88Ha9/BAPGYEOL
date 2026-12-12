@@ -14,6 +14,11 @@ const Theme = (() => {
   function set(t) {
     document.documentElement.dataset.theme = t;
     document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#11151C" : "#FCFAF7";
+    mark();
+  }
+  // 전환 버튼(index.html의 #theme-btn)이 지금 다크인지 읽어 주게 한다
+  function mark() {
+    document.getElementById("theme-btn")?.setAttribute("aria-pressed", String(current() === "dark"));
   }
   function toggle() {
     const t = current() === "dark" ? "light" : "dark";
@@ -23,5 +28,7 @@ const Theme = (() => {
 
   apply();
   device.addEventListener("change", apply);
+  document.addEventListener("DOMContentLoaded", mark);
+  document.addEventListener("click", (ev) => { if (ev.target.closest("#theme-btn")) toggle(); });
   return { current, toggle };
 })();

@@ -162,12 +162,15 @@ def test_change_password(client, owner):
 
 def test_change_device_moves_records_and_settings(client, sql, owner, clock):
     owner.configure(daily=400, per_meal=80, interval=120)
-    fid = owner.full_meal(clock.t - timedelta(minutes=20))
+    meal_at = clock.t - timedelta(minutes=20)
+    fid = owner.full_meal(meal_at)
     new_key = add_device(sql, "BG-0002", "key-BG-0002")
 
     r = owner.put("/account/device", {"device_code": "BG-0002"})
     assert r.status_code == 200 and r.get_json()["data"]["device"]["device_code"] == "BG-0002"
-    assert [f["id"] for f in owner.get("/feedings").get_json()["data"]["items"]] == [fid]
+    # 0시 직후에 돌리면 20분 전 식사는 어제 기록이라 그 날짜로 본다
+    items = owner.get(f"/feedings?from={meal_at.date().isoformat()}").get_json()["data"]["items"]
+    assert [f["id"] for f in items] == [fid]
     assert owner.get("/settings").get_json()["data"]["per_meal_g"] == 80
 
     get_settings = lambda key: client.get("/api/v1/device/settings", headers={"X-Device-Key": key}).get_json()["data"]
@@ -269,3 +272,11 @@ def test_migrate_adds_demo_mode(app, sql):
     sql("ALTER TABLE users DROP COLUMN demo_mode")
     assert manage.migrate(app.config["DB_NAME"]) == ["users.demo_mode"]
     assert manage.migrate(app.config["DB_NAME"]) == []
+
+
+def test_qr_svg(tmp_path):
+    """보호자가 찍을 QR: 주소 두 개(이름·IP)와 SVG 파일"""
+    urls = manage.web_urls(8080)
+    assert urls["name"].endswith(".local:8080/")
+    path = manage.make_qr("http://bapgyeol.local:8080/", tmp_path / "q.svg")
+    assert path.read_text().lstrip().startswith("<?xml") and "<svg" in path.read_text()

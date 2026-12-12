@@ -1,8 +1,8 @@
 """STM32에게 시키는 일 (사료통·그릇 무게, 온습도, 배출, 회수).
 
-급식기 본 프로그램은 이 목록만 부른다. 지금은 가짜(FakeStm32)를 쓰고,
-STM32와 주고받는 명령·값·오류 코드(WBS 2.4)가 정해지면 같은 함수를 가진
-진짜(USB-C UART, 한 줄에 JSON 하나)를 만들어 바꿔 끼운다. 나머지 코드는 그대로다.
+급식기 본 프로그램은 이 목록만 부른다. 가짜는 아래 FakeStm32, 진짜는 stm32.py의 Stm32Serial
+(USB-C 시리얼, 한 줄에 JSON 하나, docs/07-stm32-protocol.md 초안)이다. 둘은 같은 함수를 가진다.
+진짜는 읽기 실패·연결 끊김에 HardwareError("SENSOR_ERROR"/"NO_RESPONSE")를 낸다.
 
   tank_g()            사료통 안 사료 무게 (g)
   bowl_g()            그릇 무게 (g, 빈 그릇이 0)

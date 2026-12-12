@@ -27,6 +27,8 @@
   const fmtTime = (iso) => iso ? new Date(iso).toLocaleTimeString("ko-KR", { ...KST, hour: "numeric", minute: "2-digit" }) : "–";
   const fmtMD = (k) => fromKey(k).toLocaleDateString("ko-KR", { ...KST, month: "long", day: "numeric" });
   const minsAgo = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  // 지난 시간: 60분부터 시간, 24시간부터 일로 쓴다
+  const fmtAgo = (m) => (m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`);
   const g = (v) => (v === null || v === undefined ? "–" : `${Number(v).toLocaleString()}g`);
   const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
   const weekday = (k) => WEEK[fromKey(k).getUTCDay()];
@@ -50,19 +52,8 @@
 
   // 로고는 밝은 화면·어두운 화면용 두 장을 두고 CSS가 하나만 보여 준다
   const BRAND = '<div class="brand"><img class="logo-light" src="/img/logo.png" alt=""><img class="logo-dark" src="/img/logo-dark.png" alt="">밥결</div>';
-  // 밝은 화면에서는 달, 어두운 화면에서는 해를 보여 준다
-  const THEME_BTN = `<button type="button" class="icon-btn theme-btn" data-theme-btn aria-label="어두운 화면" aria-pressed="false">
-    <span class="to-dark">${Icon.moon}</span><span class="to-light">${Icon.sun}</span></button>`;
-  const topbar = (extra = "") => `<div class="topbar only-phone">${BRAND}<div class="tools">${THEME_BTN}${extra}</div></div>`;
-  const pageHead = (title) => `<div class="page-head"><h1 class="title">${title}</h1><div class="only-pc">${THEME_BTN}</div></div>`;
-  function markTheme() {
-    document.querySelectorAll("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", String(Theme.current() === "dark")));
-  }
-  document.addEventListener("click", (ev) => {
-    if (!ev.target.closest("[data-theme-btn]")) return;
-    Theme.toggle();
-    markTheme();
-  });
+  const topbar = (extra = "") => `<div class="topbar only-phone">${BRAND}<div class="tools">${extra}</div></div>`;
+  const pageHead = (title) => `<div class="page-head"><h1 class="title">${title}</h1></div>`;
   const fmtDayHead = (k) => `${fmtMD(k)} ${weekday(k)}요일`;
   const num = (text, cls = "") => `<dd class="num ${cls}">${text}</dd>`;
 
@@ -237,7 +228,7 @@
   function statusRow(s) {
     let ic = "ok", icon = Icon.check, title = "급식기는 대기 중이에요", sub = "";
     if (!s.online) {
-      ic = "warn"; icon = Icon.wifioff; title = "연결할 수 없어요"; sub = "급식기 전원과 와이파이를 확인해 주세요.";
+      ic = "warn"; icon = Icon.wifioff; title = "급식기 전원과 와이파이를 확인해 주세요";
     } else if (s.state === "error") {
       ic = "bad";
       if (s.error_code === "BOWL_POSITION_ERROR") { icon = Icon.soup; title = "그릇 위치를 확인해 주세요"; }
@@ -247,7 +238,7 @@
       ic = "busy spin"; icon = Icon.loader;
       title = { dispensing: "사료를 주고 있어요", eating: `${pet("가 ")}지금 먹고 있어요`, retrieving: "남은 사료를 거두고 있어요" }[s.state] || "동작 중이에요";
     }
-    const when = s.last_seen_at ? (minsAgo(s.last_seen_at) < 1 ? "방금 확인" : `${minsAgo(s.last_seen_at)}분 전 확인`) : "";
+    const when = s.last_seen_at ? (minsAgo(s.last_seen_at) < 1 ? "방금 확인" : `${fmtAgo(minsAgo(s.last_seen_at))} 확인`) : "";
     return `<div class="status"><span class="${ic}">${icon}</span>
       <div><b class="h3">${title}</b>${sub ? `<p class="note">${sub}</p>` : ""}</div><span class="small">${when}</span></div>`;
   }
@@ -289,7 +280,7 @@
     const hot = st.warning === "HIGH_TEMP", wet = st.warning === "HIGH_HUMIDITY";
     const flag = hot || wet ? `<span class="flag">${Icon.alert}${hot ? "온도 높음" : "습도 높음"}</span>` : "";
     return `<section class="storage"><div class="storage-title"><div>${title}${flag}</div>
-        <p class="note">${m > 5 ? `${m}분 전 값` : `${Math.max(m, 1)}분 전 측정`}</p></div>
+        <p class="note">${m > 5 ? `${fmtAgo(m)} 값` : `${Math.max(m, 1)}분 전 측정`}</p></div>
       <dl><dt>온도</dt>${num(`${st.temperature_c}°C`, hot ? "warn" : "")}</dl>
       <dl><dt>습도</dt>${num(`${Math.round(st.humidity_pct)}%`, wet ? "warn" : "")}</dl>
       <dl><dt>남은 사료</dt>${num(g(st.remaining_g))}</dl></section>`;
@@ -333,7 +324,7 @@
     app.innerHTML = `
       ${topbar(bell)}
       <div class="home-head"><div><p class="note hello">안녕하세요, ${esc(name || "보호자")}님</p>
-        <h1 class="title">오늘의 밥결<span class="demo-tag" data-demo hidden>시연 모드</span></h1></div><div class="tools only-pc">${THEME_BTN}${bell}</div></div>
+        <h1 class="title">오늘의 밥결<span class="demo-tag" data-demo hidden>시연 모드</span></h1></div><div class="tools only-pc">${bell}</div></div>
       <div id="home-body">${homeSkeleton()}</div>`;
     app.querySelectorAll("[data-bell]").forEach((b) => (b.onclick = openNotifications));
     // 다른 기기에서 바꾼 이름도 맞춘다
@@ -651,7 +642,7 @@
     const days = settings ? Math.floor(st.remaining_g / settings.daily_max_g) : null;
     const left = days === null ? "사료통에 남은 무게" : days < 1 ? "하루치보다 적게 남았어요" : `하루 최대 ${g(settings.daily_max_g)}씩 주면 약\u00a0${days}일치`;
     const row = (t, d, v, cls, bar = "") => `<div class="env-row ${bar ? "" : "wide"}"><div class="env-txt"><b>${t}</b><span class="note">${d}</span></div>${bar}<span class="num env-val ${cls}">${v}</span></div>`;
-    return `<div class="set-summary"><p class="note">${m > 5 ? `${m}분 전 값이에요` : `${Math.max(m, 1)}분 전 측정`}</p>
+    return `<div class="set-summary"><p class="note">${m > 5 ? `${fmtAgo(m)} 값이에요` : `${Math.max(m, 1)}분 전 측정`}</p>
         <strong class="${none || hot || wet ? "warn" : ""}">${title}</strong>${tip ? `<p class="note">${tip}</p>` : ""}</div>
       <div class="set-controls">
         ${row("남은 사료", left, g(st.remaining_g), none ? "warn" : "")}
@@ -801,7 +792,6 @@
     [tabbar, sidebar].forEach((nav) => nav.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.tab === name)));
     window.scrollTo(0, 0);
     ROUTES[name]();
-    markTheme();
   }
 
   window.addEventListener("hashchange", route);

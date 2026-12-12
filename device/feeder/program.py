@@ -2,7 +2,7 @@
 
 - 앞에서: 카메라 장면마다 판정하고, 앉기 3초가 되면 급식 한 번을 돈다.
 - 뒤에서(스레드): 5초마다 설정 받기(시연 여부 포함), 10초마다 기기 상태, 1분마다 사료통 상태를 보낸다.
-- STM32는 hardware.py의 함수로만 부른다 (지금은 가짜).
+- STM32는 hardware.py의 함수로만 부른다 (가짜 FakeStm32, 진짜 stm32.Stm32Serial).
 - 시연용 계정이면(설정의 demo) 사람을 보고, 갔는지 확인하는 시간이 짧다 (05-ai-spec 11장).
 사진은 저장하거나 보내지 않는다.
 """
@@ -86,9 +86,13 @@ class FeederProgram:
             self._try("기기 상태 보고", self.api.status, self.state, self.error_code)
         if t >= self.next_due["storage"]:
             self.next_due["storage"] = t + config.STORAGE_EVERY_SEC
-            with self.lock:
-                (temp, hum), tank = self.hw.environment(), self.hw.tank_g()
-            self._try("사료통 상태 보고", self.api.storage, temp, hum, tank)
+            try:
+                with self.lock:
+                    (temp, hum), tank = self.hw.environment(), self.hw.tank_g()
+            except HardwareError as e:
+                self.log(f"사료통 값을 읽지 못했습니다: {e}")
+            else:
+                self._try("사료통 상태 보고", self.api.storage, temp, hum, tank)
 
     def start_background(self):
         def loop():
@@ -128,14 +132,24 @@ class FeederProgram:
             end = self.clock() + seconds
             while (left := end - self.clock()) > 0:
                 self.sleep(min(1.0, left))
-                with self.lock:
-                    watch.sample(self.hw.bowl_g())
+                try:
+                    with self.lock:
+                        watch.sample(self.hw.bowl_g())
+                except HardwareError as e:   # 한 번 못 읽으면 건너뛴다
+                    self.log(f"그릇 무게를 읽지 못했습니다: {e}")
         return sleep
 
     def feed_once(self):
-        with self.lock:
-            tank = self.hw.tank_g()
-        reason = "DEVICE_ERROR" if self.error_code else ("NO_FOOD" if tank < config.NO_FOOD_G else None)
+        try:
+            with self.lock:
+                tank = self.hw.tank_g()
+        except HardwareError as e:
+            self.log(f"사료통 무게를 읽지 못했습니다: {e}")
+            tank = None
+        if self.error_code or tank is None:
+            reason = "DEVICE_ERROR"
+        else:
+            reason = "NO_FOOD" if tank < config.NO_FOOD_G else None
         req = self._try("급식 요청", self.api.feed_request, reason)
         if req is None:
             return None
@@ -150,8 +164,11 @@ class FeederProgram:
             with self.lock:
                 before, after = self.hw.dispense(amount)
         except HardwareError as e:
-            with self.lock:
-                tank = self.hw.tank_g()
+            try:
+                with self.lock:
+                    tank = self.hw.tank_g()
+            except HardwareError:
+                tank = 0
             self._try("배출 결과 보고", self.api.dispense_result, fid, tank, tank, fail_reason=e.code)
             self.set_state("error", "DISPENSE_FAILED")
             self.log(f"배출 실패: {e}. 해결될 때까지 급식을 멈춥니다")

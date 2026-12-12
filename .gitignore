@@ -15,3 +15,6 @@ device/.venv-ai/
 # AI 시험용 사진 (웹에서 받은 것, 올리지 않는다)
 device/test_images/
 device/models/
+
+# 만든 QR (주소가 바뀌면 다시 만든다)
+qr/

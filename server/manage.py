@@ -4,6 +4,7 @@
   python server/manage.py migrate                         이미 있는 DB에 새로 생긴 컬럼만 더한다 (기록은 그대로)
   python server/manage.py add-device 기기코드              급식기를 등록하고 기기 키를 한 번만 보여준다
   python server/manage.py demo 이메일 on|off               시연용 계정으로 표시하거나 끈다 (발표 시연용)
+  python server/manage.py qr [--url 주소]                  보호자가 찍을 QR(SVG)을 qr/ 폴더에 만든다 (이름 주소, IP 주소 두 장)
 
 기기 키는 DB에 SHA-256 해시로만 저장한다. 키를 잃어버리면 새 기기 코드로 다시 등록한다.
 """
@@ -11,6 +12,7 @@ import argparse
 import hashlib
 import re
 import secrets
+import socket
 import sys
 from pathlib import Path
 
@@ -110,6 +112,30 @@ def set_demo(db_name, email, on):
     return True
 
 
+def web_urls(port=Config.PORT):
+    """이 컴퓨터(맥·Pi)에 폰이 들어올 주소: 이름 주소(.local)와 지금 와이파이의 IP 주소"""
+    name = socket.gethostname().split(".")[0]
+    urls = {"name": f"http://{name}.local:{port}/"}
+    try:  # 실제로 보내지 않고, 밖으로 나갈 때 쓰는 내 IP만 알아낸다
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            urls["ip"] = f"http://{s.getsockname()[0]}:{port}/"
+    except OSError:
+        pass
+    return urls
+
+
+def make_qr(url, path):
+    """url을 담은 QR을 SVG로 저장한다 (인쇄해도 깨지지 않는다)"""
+    import qrcode
+    import qrcode.image.svg
+    img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=20, border=4)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(str(path))
+    return path
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--db", default=Config.DB_NAME)
@@ -123,6 +149,9 @@ def main():
     s = sub.add_parser("demo")
     s.add_argument("email")
     s.add_argument("switch", choices=("on", "off"))
+    s = sub.add_parser("qr")
+    s.add_argument("--url", help="이 주소로만 만든다 (기본: 이 컴퓨터의 이름 주소와 IP 주소)")
+    s.add_argument("--out", default=str(Path(__file__).resolve().parent.parent / "qr"))
     args = p.parse_args()
 
     if args.cmd == "init-db":
@@ -131,6 +160,11 @@ def main():
     elif args.cmd == "migrate":
         added = migrate(args.db)
         print(f"{args.db}: " + (f"{', '.join(added)} 컬럼을 더했습니다." if added else "바꿀 것이 없습니다."))
+    elif args.cmd == "qr":
+        urls = {"custom": args.url} if args.url else web_urls()
+        for kind, url in urls.items():
+            print(f"{make_qr(url, Path(args.out) / f'밥결-{kind}.svg')}  ←  {url}")
+        print("폰 카메라로 찍어 열리는지 먼저 확인한다. 학교 와이파이에서 이름 주소가 안 열리면 IP 쪽을 쓴다.")
     elif args.cmd == "demo":
         if not set_demo(args.db, args.email, args.switch == "on"):
             sys.exit("그 이메일의 계정이 없습니다.")

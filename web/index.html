@@ -14,6 +14,11 @@
 <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
+<!-- 밝은 화면·다크 전환. 화면 내용(app.js)과 따로 두어 어느 화면에서나, 화면을 못 불러와도 눌러서 바꿀 수 있다 -->
+<button type="button" id="theme-btn" class="icon-btn theme-btn" aria-label="어두운 화면" aria-pressed="false">
+  <span class="to-dark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg></span>
+  <span class="to-light"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></span>
+</button>
 <aside id="sidebar" class="sidebar" hidden></aside>
 <main id="app"></main>
 <nav id="tabbar" class="tabbar" hidden></nav>

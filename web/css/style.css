@@ -72,7 +72,9 @@ main { max-width: 520px; margin: 0 auto; padding: 16px 20px 120px; }
 .demo-tag[hidden] { display: none; }
 .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 20px; }
 .tools { display: flex; gap: 4px; }
-.topbar .tools { margin-right: -10px; }
+/* 밝은 화면·다크 전환 버튼: 모든 화면의 오른쪽 위에 늘 떠 있다. 시트를 열어도 누를 수 있다 (2026-12-12) */
+#theme-btn { position: fixed; top: 16px; right: max(20px, calc(50% - 240px)); z-index: 35; background: var(--card); border: 1px solid var(--line); }
+.tools { padding-right: 52px; }
 .theme-btn span { grid-area: 1 / 1; transition: transform .35s, opacity .2s; }
 :root:not([data-theme="dark"]) .to-light { opacity: 0; transform: rotate(-90deg); }
 :root[data-theme="dark"] .to-dark { opacity: 0; transform: rotate(90deg); }
@@ -290,7 +292,7 @@ main:has(.off) { max-width: none; min-height: 100vh; padding-bottom: 32px; }
 .off button { min-height: 44px; padding: 0 16px; font-weight: 700; }
 
 @media (max-width: 1023.98px) { .only-pc { display: none !important; } }
-@media (max-width: 359.98px) { .stepper .val { width: 72px; } main { padding-left: 16px; padding-right: 16px; } }
+@media (max-width: 359.98px) { .stepper .val { width: 72px; } main { padding-left: 16px; padding-right: 16px; } #theme-btn { right: 16px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ---------- PC (Figma 1440×900: 메뉴 16~248, 본문 304~1392) ---------- */
@@ -301,6 +303,9 @@ main:has(.off) { max-width: none; min-height: 100vh; padding-bottom: 32px; }
   body.authed main { padding-left: 304px; }
   .title { font-size: 34px; line-height: 41px; }
   .page-head { display: flex; align-items: center; justify-content: space-between; height: 44px; margin: 22px 0; }
+
+  #theme-btn { top: 40px; right: max(48px, calc(100% - 1712px)); }
+  body:has(.page-head) #theme-btn { top: 62px; }
 
   .tabbar { display: none; }
   .sidebar { position: fixed; top: 16px; bottom: 16px; left: 16px; width: 232px; display: flex; flex-direction: column; padding: 20px 16px; border-radius: 20px; background: var(--side); color: var(--side-text); z-index: 10; overflow: auto; }
@@ -417,6 +422,7 @@ main:has(.off) { max-width: none; min-height: 100vh; padding-bottom: 32px; }
 @media (min-width: 1024px) and (max-width: 1339.98px) {
   :root { --ring: clamp(210px, calc(62vw - 425px), 380px); }
   main { padding-right: 32px; }
+  #theme-btn { right: 32px; }
   body.authed main { padding-left: 280px; }
   .home-grid, .rec-grid { column-gap: 28px; }
   .home-side, .rec-side { padding-left: 28px; }

@@ -19,7 +19,7 @@
 
 | 장비 | 하는 일 |
 | --- | --- |
-| Raspberry Pi 4 (4GB) | Flask 서버, MySQL, 카메라 AI, 급식 순서, 웹 화면 |
+| Raspberry Pi 4 (4GB) | Flask 서버, MariaDB, 카메라 AI, 급식 순서, 웹 화면 |
 | Pi 카메라 모듈 | 앉기 인식용 영상 (저장·전송하지 않는다) |
 | STM32 | 로드셀(HX711), 온습도(DHT22), 모터(MG996R), 그릇 위치 스위치 |
 
@@ -120,7 +120,7 @@ Raspberry Pi 4 (4GB), Raspberry Pi OS 64-bit (Bookworm, Python 3.11) 기준. DB�
    .venv/bin/python server/run.py
    cd device && .venv-ai/bin/python -m feeder.main --camera pi --fake-stm32
    ```
-   진짜 STM32 연결(WBS 2.4)이 생기면 `--fake-stm32`를 뺀다. 손으로 돌려 보고 잘 되면 Ctrl+C로 끄고 다음 단계로 간다.
+   STM32를 USB-C로 꽂았으면 `--fake-stm32`를 빼고 돌린다(주소는 `/dev/serial/by-id/`에서 찾고, 여러 개면 `--stm32 주소`). 처음에 펌웨어 버전이 나오면 연결된 것이다. 잘 되면 systemd 파일에서도 뺀다. 손으로 돌려 보고 잘 되면 Ctrl+C로 끄고 다음 단계로 간다.
 7. **자동 실행**: Pi가 켜지면 서버와 급식기 프로그램이 저절로 시작하고, 멈추면 다시 켜진다. 처음 한 번만 한다.
    ```bash
    mkdir -p ~/.config/systemd/user
@@ -135,7 +135,9 @@ Raspberry Pi 4 (4GB), Raspberry Pi OS 64-bit (Bookworm, Python 3.11) 기준. DB�
 8. **보호자 확인**: 폰에서 `http://bapgyeol.local:8080/`(또는 Pi IP)로 가입 → 기기 코드 BG-0001 → 급식 설정. 시연 계정이면 `.venv/bin/python server/manage.py demo <이메일> on`.
 9. **확인할 것**: AI + 서버 + DB를 같이 돌릴 때 초당 장수와 메모리(`htop`). 느리면 `device/feeder/config.py`의 `FRAMES_PER_SEC`를 낮춘다.
 
-아직 정하지 않은 것: Pi 주소 고정 방법.
+보호자가 찍을 QR은 `.venv/bin/python server/manage.py qr`로 만든다(`qr/` 폴더에 이름 주소·IP 주소 두 장, SVG). 주소가 바뀌면 다시 만든다.
+
+Pi 주소는 `http://bapgyeol.local:8080/`이다(2026-12-11). 학교 와이파이처럼 기기끼리 이름 찾기를 막는 곳에서는 Pi IP(`hostname -I`)로 들어간다.
 
 ## 문서
 
