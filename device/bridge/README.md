@@ -38,8 +38,6 @@ ctest --test-dir build --output-on-failure
 
 ## 실행
 
-기존 파이썬 급식 프로그램(`python -m feeder.main`)도 STM32와 급식 기록을 맡으므로 **둘을 함께 켜면 안 된다.**
-
 ```bash
 build/bapgyeol_bridge --key-file ../sim/BG-0001.key
 ```

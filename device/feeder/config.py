@@ -36,20 +36,9 @@ LEAVE_FIRST_CHECK_MIN = 20  # 배출 뒤 처음 확인
 LEAVE_RECHECK_MIN = 5       # 아직 있으면 다시 확인하는 간격
 RETRIEVE_DELAY_SEC = 5      # 간 것을 확인하고 한 번 더 볼 때까지
 
-# 급식기 본 프로그램 (feeder/program.py, 2026-12-07)
+# 카메라 프로그램 (feeder/camera_bridge.py)
 SETTINGS_EVERY_SEC = 5      # 설정 받기 (03-api-spec 7-1)
-STATUS_EVERY_SEC = 10       # 기기 상태 보고 (7-5)
-STORAGE_EVERY_SEC = 60      # 사료통 상태 보고 (7-6)
-NO_FOOD_G = 10              # 사료통이 이보다 가벼우면 기기가 NO_FOOD로 거절한다 (임시)
-EAT_DROP_G = 2              # 그릇 무게가 이만큼 줄면 먹은 것으로 본다 (로드셀 흔들림 무시, 임시)
 STALE_FRAMES = 2            # 오래 기다린 뒤 카메라에 쌓인 옛 장면은 버린다
-
-# 진짜 STM32 (feeder/stm32.py, docs/07-stm32-protocol.md 초안 2026-12-11. 범준 확인 전 제안값)
-STM32_REPLY_SEC = 1.0       # 명령의 바로 오는 응답을 기다리는 시간
-STM32_RETRIES = 2           # 응답이 없으면 같은 id로 다시 보내는 횟수. 그래도 없으면 NO_RESPONSE
-STM32_DISPENSE_SEC = 30     # dispense_done을 기다리는 시간. 넘으면 stop 뒤 NO_OUTPUT
-STM32_RETRIEVE_SEC = 15     # retrieve_done을 기다리는 시간. 넘으면 stop 뒤 BOWL_POSITION_ERROR
-STM32_READ_CACHE_SEC = 0.3  # 이 시간 안에 다시 물으면 지난 read 값을 쓴다 (무게·온습도를 한 번에 받으므로)
 
 # 시연 모드 (2026-12-07). 연결된 계정이 시연용(GET /device/settings의 demo)이면 강아지 대신 사람이 앉았는지 보고 시간을 줄인다.
 # 사람 관절(COCO 17개)로 판정한다. 아래를 모두 만족하면 앉음 (아빠다리·쭈그려 앉기·의자에 앉기)
