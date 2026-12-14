@@ -57,18 +57,11 @@ void Translator::run_motor_command(const json &c) {
     if (!in_range(g, 1, 500)) return report_motor(*id, false, "BAD_VALUE");
     cmd = "dispense";
     fields["g"] = *g;
-  } else if (action == "run") {
-    std::string motor = text(c, "motor");
-    auto speed = whole(c, "speed"), ms = whole(c, "ms");
-    if ((motor != "feeder" && motor != "bowl") || !in_range(speed, -100, 100) || *speed == 0 || !in_range(ms, 100, 5000))
-      return report_motor(*id, false, "BAD_VALUE");
-    cmd = "motor";
-    fields = {{"motor", motor}, {"speed", *speed}, {"ms", *ms}};
-  } else if (action == "angle") {
-    auto deg = whole(c, "deg");
-    if (text(c, "motor") != "divider" || !in_range(deg, 0, 180)) return report_motor(*id, false, "BAD_VALUE");
-    cmd = "motor";
-    fields = {{"motor", "divider"}, {"deg", *deg}};
+  } else if (action == "tray") {  // 하단 모터. 펌웨어 0.2부터. 멈추라고 하지 않아도 5초 뒤 멈춘다
+    std::string dir = text(c, "dir");
+    if (dir != "in" && dir != "out" && dir != "stop") return report_motor(*id, false, "BAD_VALUE");
+    cmd = "tray";
+    fields["dir"] = dir;
   } else {
     return report_motor(*id, false, "BAD_COMMAND");
   }
@@ -76,7 +69,7 @@ void Translator::run_motor_command(const json &c) {
   io_.log("모터 명령 " + std::to_string(*id) + ": " + cmd + " " + fields.dump());
   int64_t command_id = *id;
   link_.request(cmd, fields, [this, command_id, cmd](const json &r) {
-    if (cmd == "retrieve") {  // 하단 모터를 쓸 수 있는지는 retrieve에 답이 와야 안다
+    if (cmd == "retrieve") {  // 하단 모터를 자동 회수에 쓸 수 있는지는 retrieve에 답이 와야 안다
       if (flag(r, "ok")) lower_motor_ = true;
       else if (text(r, "code") == "DISABLED") lower_motor_ = false;
     }
@@ -84,6 +77,8 @@ void Translator::run_motor_command(const json &c) {
     std::string code = r.is_null() ? (link_.connected() ? "NO_ANSWER" : "NO_STM32") : text(r, "code");
     report_motor(command_id, false, code.empty() ? "FAILED" : code);
   });
+  // 멈춤은 하단 모터도 세운다. 이전 펌웨어(0.1)는 tray를 몰라 거절하므로 그 답은 보지 않는다
+  if (action == "stop") link_.request("tray", {{"dir", "stop"}}, [](const json &) {});
 }
 
 // 결과는 급식 결과와 같은 줄에 세워 두고 서버가 받을 때까지 올린다. "done"은 STM32가 시작했다고 답했다는 뜻이다.

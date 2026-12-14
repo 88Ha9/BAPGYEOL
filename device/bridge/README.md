@@ -21,9 +21,10 @@ STM32가 USB로 보내는 JSON과 밥결 서버의 급식기 API를 서로 옮�
 | 온습도, 사료통 무게 | `read` | 60초마다 `POST /storage` |
 | 전원 상태 | 2초마다 `power` | `status` 명령과 로그로 전부 보여 주고, 12V·5V 레일 전압만 아래 기기 세부정보로 올린다 |
 | 기기 세부정보 (STM32 연결, 모터, 12V·5V 전압) | `read`, `power` | 60초마다, 전원 상태가 바뀌면 바로 `POST /details` |
+| 시연 모드의 모터 명령 | `dispense`, `retrieve`, `tray`, `stop` | 1초마다 `GET /motor-commands`, 결과는 `PATCH /motor-commands/{id}` (아래 "시연 모드") |
 
 - 사료통 로드셀이 없어서 무게는 이 프로그램이 저장해 두고, STM32가 다시 켜지면 `set_tank`로 알려 준다.
-- 하단 모터는 보류라 STM32가 `retrieve`에 `DISABLED`로 답한다. 이때는 회수를 건너뛰고 식사 결과만 올린다.
+- 하단 모터는 `tray` 명령으로만 움직인다. 자동 회수는 보류라 STM32가 `retrieve`에 `DISABLED`로 답한다. 이때는 회수를 건너뛰고 식사 결과만 올린다.
 - 서버가 꺼져 있으면 결과를 파일에 보관했다가 다시 올린다. 그동안 새 급식은 받지 않는다.
 - STM32가 빠졌거나 무게를 모르면 배출하지 않고 `DEVICE_ERROR`로 거절을 기록한다.
 
@@ -34,6 +35,7 @@ STM32가 USB로 보내는 JSON과 밥결 서버의 급식기 API를 서로 옮�
 | `translator.cpp` | STM32가 보내는 것 처리, 주기 작업 |
 | `translator_meal.cpp` | 급식 한 번: 앉음 → 배출 → 식사 → 회수 |
 | `translator_server.cpp` | 서버에 올리기와 가져오기 |
+| `translator_motor.cpp` | 시연 모드: `/admin`이 만든 모터 명령 가져오기·실행·결과 보고 |
 | `translator_command.cpp` | 카메라 프로그램과 사람이 보내는 명령 |
 | `translator_state.cpp` | 상태 저장과 복구 |
 | `stm_link.cpp` | STM32 명령 보내기, 다시 보내기, 응답 맞추기 |
@@ -76,12 +78,32 @@ build/bapgyeol_bridge send tare            # 빈 그릇 영점
 build/bapgyeol_bridge send calibrate 200   # 200g 추를 올린 뒤
 build/bapgyeol_bridge send tank 1500       # 사료통에 든 사료(g). 채울 때마다
 build/bapgyeol_bridge send status
+build/bapgyeol_bridge send tray in         # 하단 모터를 안쪽으로 (펌웨어 0.2부터)
+build/bapgyeol_bridge send tray out        # 하단 모터를 앞으로
+build/bapgyeol_bridge send tray stop       # 멈춤. 보내지 않아도 5초 뒤 멈춘다
 build/bapgyeol_bridge send reset           # 배출 실패를 고친 뒤
 ```
 
 카메라 프로그램(`../feeder/camera_bridge.py`)은 강아지가 앉으면 `sit`, 자리를 떠나면 `gone`을 보낸다. 카메라가 고장 나면 `camera_error`, 돌아오면 `camera_ok`를 보낸다.
 
 실패하면 `{"ok": false, "code": ...}`가 온다: `BUSY`, `NOT_EATING`, `NO_SERVER`, `SERVER_ERROR`, `NO_STM32`, `BAD_COMMAND`, 또는 STM32의 에러 코드.
+
+## 시연 모드 (/admin)
+
+서버가 `GET /settings`의 `demo`로 시연 모드라고 알리면(시연용 계정, 급식 설정을 저장한 상태) 이렇게 바뀐다.
+
+| | 일반 | 시연 모드 |
+|---|---|---|
+| `sit` | 서버에 급식 요청 → 허용되면 `dispense` | `DEMO_MANUAL`로 거절. 서버에 요청도, STM32에 명령도 없다 |
+| `gone` (시연 모드가 되기 전에 시작한 식사) | `retrieve` | 보내지 않고 식사 결과만 올린다 |
+| 배출·회수가 제때 안 끝남 | `stop`을 보낸다 | 보내지 않고 실패로 처리한다 |
+| 서버 `/admin`에서 누른 명령 | 가져오지 않는다 | 1초마다 `GET /motor-commands`로 가져와 `dispense`, `retrieve`, `tray`, `stop`만 보내고 결과를 `PATCH`한다 |
+| 센서(`read`, `power`), `set_tank`, 서버 보고 | 그대로 | **그대로** |
+
+- 가져온 명령도 값을 다시 검사한다(배출 1~500g, `tray`는 in·out·stop). 이상하면 STM32에 보내지 않고 `BAD_VALUE`로 알린다.
+- 전체 멈춤은 `stop`과 `tray stop`을 함께 보낸다.
+- STM32의 거절(`DISABLED`: SG90이 없거나 보류, `BUSY`: 다른 동작 중)은 `/admin` 목록에 그대로 보인다. 오류 상태로 가지 않는다.
+- `send tray …`, `tare`, `calibrate`, `tank`, `reset`을 사람이 직접 보내는 것은 시연 모드에서도 된다.
 
 ## 전원 상태 (Nexus PDB)
 

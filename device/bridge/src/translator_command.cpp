@@ -12,6 +12,16 @@ void Translator::on_command(const std::string &line, Reply reply) {
   std::string cmd, extra;
   long value = -1;
   in >> cmd;
+  if (cmd == "tray") {
+    std::string dir;
+    in >> dir;
+    if ((dir != "in" && dir != "out" && dir != "stop") || in >> extra) {
+      reply(refuse("BAD_COMMAND"));
+      return;
+    }
+    send_direct("tray", {{"dir", dir}}, reply);
+    return;
+  }
   bool has_value = static_cast<bool>(in >> value);
   in.clear();
   bool clean = !(in >> extra);
@@ -66,12 +76,17 @@ void Translator::on_command(const std::string &line, Reply reply) {
     }
     json fields = {{"target", "bowl"}};
     if (cmd == "calibrate") fields["g"] = value;
-    link_.request(cmd, fields, [reply](const json &r) {
-      reply(flag(r, "ok") ? json{{"ok", true}} : refuse(r.is_null() ? "NO_STM32" : text(r, "code").c_str()));
-    });
+    send_direct(cmd, fields, reply);
   } else {
     reply(refuse("BAD_COMMAND"));
   }
+}
+
+// STM32에 그대로 보내고 답도 그대로 알려 준다
+void Translator::send_direct(const std::string &cmd, const json &fields, Reply reply) {
+  link_.request(cmd, fields, [reply](const json &r) {
+    reply(flag(r, "ok") ? json{{"ok", true}} : refuse(r.is_null() ? "NO_STM32" : text(r, "code").c_str()));
+  });
 }
 
 json Translator::status_json() const {

@@ -29,6 +29,7 @@ Pi의 통역 프로그램(`device/bridge`)이 STM32와 실제로 주고받는 �
 | `power` | — | `device/bridge/README.md`의 "전원 상태" | — | 2초마다 |
 | `dispense` | `g`(목표량) | 시작함 | `dispense_done`: `tank_before_g`, `tank_after_g`, `total_g` | 급식이 허용됐을 때 |
 | `retrieve` | — | 시작함 | `retrieve_done`: `left_g` | 강아지가 자리를 떠났을 때 |
+| `tray` | `dir`: `in`, `out`, `stop` | — | — | 사람이 하단 모터를 직접 움직일 때. 펌웨어 0.2부터 |
 | `stop` | — | — | — | 배출·회수가 제때 끝나지 않을 때 |
 | `clear_error` | — | — | — | `reset` 명령을 받았을 때 |
 | `tare` | `target`: `bowl` | — | — | 저울 영점 |
@@ -37,8 +38,12 @@ Pi의 통역 프로그램(`device/bridge`)이 STM32와 실제로 주고받는 �
 - `state`: `idle`, `dispensing`, `retrieving`, `error`.
 - 사료통 로드셀은 없다. STM32는 Pi가 `set_tank`로 알려 준 무게에서 나온 만큼 뺀다. 알려 주기 전에는 `tank_g`가 `null`이고 `dispense`는 `TANK_NOT_SET`으로 거절한다.
 - 배출량은 밥그릇 로드셀로 잰다. 한 번에 500g까지다.
-- 하단 모터는 보류라 `retrieve`는 `DISABLED`로 거절하고 `bowl_home`은 `null`이다.
+- 하단 모터는 `tray`로만 움직인다. `stop`을 받거나 5초가 지나면 멈추고, 배출 중 `in`·`out`은 `BUSY`다. 위치는 모른다. 자동 회수는 보류라 `retrieve`는 `DISABLED`로 거절하고 `bowl_home`은 `null`이다.
 - 온습도 센서는 밥그릇 안에 있다. 서버에는 사료통 값으로 저장된다.
+
+- 시연 모드(서버의 시연용 계정)에서는 Pi가 `dispense`, `retrieve`, `stop`, `tray`를 저절로 보내지 않는다. 서버 `/admin` 페이지에서 사람이 누른 것만 보낸다. `read`, `power`, `hello`, `set_tank`는 그대로다. (2026-12-14, `device/bridge/README.md` "시연 모드")
+- 멈춤 버튼은 `stop`과 `tray`(`dir`: `stop`)를 함께 보낸다. 펌웨어 0.1은 `tray`를 몰라 거절하지만 그 답은 보지 않는다.
+- SG90(칸막이)이 없는 기기는 `retrieve`가 `DISABLED`다. 시연 페이지에는 실패로 보인다.
 
 ## 3. 알림과 오류
 
@@ -52,7 +57,7 @@ Pi의 통역 프로그램(`device/bridge`)이 STM32와 실제로 주고받는 �
 | 응답 `code` | 뜻 | Pi가 하는 일 |
 | --- | --- | --- |
 | `TANK_NOT_SET` | 사료통 무게를 모름 | 배출 실패 |
-| `DISABLED` | 하단 모터 보류 | 회수를 건너뛰고 식사 결과만 보고 |
+| `DISABLED` | 자동 회수 보류 | 회수를 건너뛰고 식사 결과만 보고 |
 | `PDB_ERROR` | 전원 기판을 못 읽음 | `power`를 `null`로 둔다. 급식은 그대로 |
 | `BUSY`, `NOT_STABLE`, `SENSOR_ERROR`, `BAD_VALUE`, `SAVE_ERROR` | 명령을 처리하지 못함 | `tare`·`calibrate`면 보낸 사람에게 그대로 알린다 |
 

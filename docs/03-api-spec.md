@@ -395,6 +395,10 @@ STM32 연결, 모터 상태, 12V·5V 레일 전압을 한 번에 묶어 올린�
   "power": { "state": "battery", "fault": null, "out_12v": true, "v12_mv": 12030, "v5_mv": 5012 } }
 ```
 
+### 7-8. 모터 명령 가져가기·결과 보고 GET·PATCH /device/motor-commands ★ (2026-12-14)
+
+시연 모드에서만 쓴다. 서버 저장소(BAPGYEOL-server)의 `docs/03-api-spec.md` 6-19, 7-8이 기준이다. 급식기는 시연 모드(7-1의 demo)일 때 1초마다 GET으로 `/admin` 페이지가 만든 명령(dispense, retrieve, tray, stop)을 가져와 STM32로 보내고, 결과(status done·failed, code)를 PATCH로 올린다. 시연 모드에서는 이 명령 말고는 모터 명령을 보내지 않는다.
+
 ## 8. 급식 한 번의 호출 순서
 
 1. 급식기가 앉기 3초를 인식하고 7-2로 급식을 요청한다.

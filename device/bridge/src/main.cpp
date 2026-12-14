@@ -24,7 +24,7 @@ const char *const kUsage =
     "  bapgyeol_bridge --key-file 파일 [--server 주소] [--port 시리얼] [--state 파일] [--socket 경로]\n"
     "  bapgyeol_bridge [--socket 경로] send 명령\n"
     "\n"
-    "명령: sit, gone, status, tank <g>, reset, tare, calibrate <g>, camera_error, camera_ok\n";
+    "명령: sit, gone, status, tank <g>, reset, tare, calibrate <g>, tray <in|out|stop>, camera_error, camera_ok\n";
 
 int64_t now_ms() {
   using namespace std::chrono;
