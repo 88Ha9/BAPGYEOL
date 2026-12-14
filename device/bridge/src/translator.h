@@ -3,12 +3,13 @@
 #pragma once
 
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <optional>
 #include <string>
 
 #include <nlohmann/json.hpp>
+
+#include "stm_link.h"
 
 using json = nlohmann::json;
 
@@ -30,7 +31,7 @@ struct Io {
 
 class Translator {
  public:
-  using Reply = std::function<void(const json &)>;
+  using Reply = StmLink::Reply;
 
   // first_id: 전에 쓰던 id와 겹치지 않는 값. saved: 전에 save로 저장한 값(처음이면 null)
   Translator(Io io, int first_id, const json &saved, int64_t now_ms);
@@ -44,15 +45,6 @@ class Translator {
  private:
   enum class Phase { Idle, Dispensing, Eating, Retrieving, Reporting, Error };
 
-  struct Request {
-    int id;
-    std::string cmd;
-    std::string line;
-    int tries;
-    int64_t sent_ms;
-    Reply done;  // 응답. 끝내 답이 없으면 null
-  };
-
   struct Meal {
     int64_t feeding_id = 0;
     int job_id = 0;  // STM32에 보낸 dispense나 retrieve의 id
@@ -64,9 +56,7 @@ class Translator {
     std::string served_at, eat_started_at, eat_ended_at;
   };
 
-  // STM32에 보내기
-  int request(const std::string &cmd, const json &fields, Reply done);
-  void send_front();
+  // STM32
   void sync();
   void send_tank();
   void on_read(const json &r);
@@ -93,17 +83,16 @@ class Translator {
 
   void set_phase(Phase phase);
   void save();
+  void restore(const json &saved);
   json status_json() const;
   std::string state_name() const;
   int eaten_g() const;
 
   Io io_;
   int64_t now_;
-  int next_id_;
+  StmLink link_;
 
-  bool connected_ = false;
   bool synced_ = false;  // 연결한 뒤 read까지 한 번 받았다
-  std::deque<Request> requests_;
   json last_read_;
   json power_;                  // Nexus PDB의 전원 상태. 모르면 null
   std::string power_summary_;   // 마지막으로 기록한 상태. 바뀔 때만 다시 기록한다

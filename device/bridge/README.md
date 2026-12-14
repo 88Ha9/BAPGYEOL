@@ -26,6 +26,18 @@ STM32가 USB로 보내는 JSON과 밥결 서버의 급식기 API를 서로 옮�
 - 서버가 꺼져 있으면 결과를 파일에 보관했다가 다시 올린다. 그동안 새 급식은 받지 않는다.
 - STM32가 빠졌거나 무게를 모르면 배출하지 않고 `DEVICE_ERROR`로 거절을 기록한다.
 
+## 코드 구성
+
+| 파일 (`src/`) | 하는 일 |
+|---|---|
+| `translator.cpp` | STM32가 보내는 것 처리, 주기 작업 |
+| `translator_meal.cpp` | 급식 한 번: 앉음 → 배출 → 식사 → 회수 |
+| `translator_server.cpp` | 서버에 올리기와 가져오기 |
+| `translator_command.cpp` | 카메라 프로그램과 사람이 보내는 명령 |
+| `translator_state.cpp` | 상태 저장과 복구 |
+| `stm_link.cpp` | STM32 명령 보내기, 다시 보내기, 응답 맞추기 |
+| `main.cpp`, `serial_port`, `server_api`, `control_socket`, `state_file` | 실제 입출력 (시험에서는 가짜로 바꾼다) |
+
 ## 빌드
 
 이 폴더(`device/bridge`)에서 한다.
