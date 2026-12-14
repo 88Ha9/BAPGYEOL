@@ -64,7 +64,7 @@ build/bapgyeol_bridge --key-file ../sim/BG-0001.key
 
 시리얼 포트를 열 권한이 없으면 `sudo usermod -aG dialout $USER` 뒤 다시 로그인한다.
 
-자동 실행은 맨 위 README "Raspberry Pi에 설치하기" 7단계를 따른다.
+자동 실행은 맨 위 README "시작하기" 7단계를 따른다.
 
 ## 명령
 

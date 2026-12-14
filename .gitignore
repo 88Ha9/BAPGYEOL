@@ -1,27 +1,26 @@
 .venv/
 __pycache__/
 .pytest_cache/
-server/.env
-server/*.local.sql
-device/sim/*.key
+
+# 기기 키: 절대 올리지 않는다
 *.key
-.DS_Store
-88Ag9-handoff.zip
+device/sim/*.key
+
+# AI 환경과 받은 모델 (Pi에서 새로 만든다)
+device/.env
+device/.venv-ai/
+device/models/
+
+# AI 시험용 사진 (웹에서 받은 것, 올리지 않는다)
+device/test_images/
+
+# Visual Studio Code
+.vscode/
 
 # Claude
 CLAUDE.md
 .claude/
 .omc/
 
-device/.env
-device/.venv-ai/
-
-# AI 시험용 사진 (웹에서 받은 것, 올리지 않는다)
-device/test_images/
-device/models/
-
-# 만든 QR (주소가 바뀌면 다시 만든다)
-qr/
-
-# Visual Studio Code
-.vscode/
+.DS_Store
+88Ag9-handoff.zip

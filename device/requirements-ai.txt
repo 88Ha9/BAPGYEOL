@@ -1,4 +1,4 @@
-# 카메라 AI용 (Python 3.11). 서버(.venv)와 따로 device/.venv-ai에 설치한다.
+# 카메라 AI용 (Python 3.11). 급식기 안에 device/.venv-ai로 따로 설치한다.
 # 모델 파일은 설치 뒤 device 폴더에서 python -m vision.get_models 로 받는다.
 ultralytics        # 강아지 찾기 모델 실행 (AGPL-3.0, 연구용 시험)
 ai-edge-litert     # 관절 모델(LiteRT) 실행

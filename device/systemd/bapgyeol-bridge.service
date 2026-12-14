@@ -1,9 +1,11 @@
-# 밥결 통역 프로그램. 멈추면 10초 뒤 다시 켠다.
+# 밥결 통역 프로그램. STM32와 서버(BAPGYEOL-server)를 잇는다. 멈추면 10초 뒤 다시 켠다.
 # 빌드: device/bridge/README.md
+# 서버를 이 Pi가 아니라 다른 컴퓨터에 올렸으면 ExecStart 끝에 --server http://<서버 주소>:8080 을 붙인다
+# (또는 Environment=BAPGYEOL_SERVER=http://<서버 주소>:8080).
 [Unit]
 Description=BAPGYEOL bridge (STM32 - server)
-After=bapgyeol-server.service
-Wants=bapgyeol-server.service
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 WorkingDirectory=%h/BAPGYEOL/device/bridge

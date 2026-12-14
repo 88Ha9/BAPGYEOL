@@ -280,7 +280,7 @@ def _load_key(path):
         return env.strip()
     p = Path(path)
     if not p.exists():
-        sys.exit(f"기기 키 파일이 없습니다: {p} (server/manage.py add-device로 만든다)")
+        sys.exit(f"기기 키 파일이 없습니다: {p} (서버 저장소 BAPGYEOL-server의 manage.py add-device로 만든다)")
     return p.read_text(encoding="utf-8").strip()
 
 
