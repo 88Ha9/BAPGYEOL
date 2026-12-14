@@ -1,0 +1,102 @@
+# 밥결 통역 프로그램 (Raspberry Pi)
+
+STM32가 USB로 보내는 JSON과 밥결 서버의 급식기 API를 서로 옮기는 C++17 프로그램이다.
+
+```
+카메라 AI ──sit / gone──▶ bapgyeol_bridge ──HTTP──▶ 밥결 서버
+                               │
+                            USB 시리얼
+                               ▼
+                             STM32
+```
+
+## 무엇을 옮기나
+
+| 일 | STM32 | 서버 |
+|---|---|---|
+| 앉음(`sit`) | 허락받으면 `dispense` | `POST /feed-requests` |
+| 배출 끝 | `dispense_done` | `PATCH /feedings/{id}/dispense` |
+| 먹는 중 | 1초마다 `read` (전체, 먹은, 남긴 양) | 10초마다 `POST /status` |
+| 자리를 떠남(`gone`) | `retrieve`, `retrieve_done` | `PATCH /feedings/{id}/meal` |
+| 온습도, 사료통 무게 | `read` | 60초마다 `POST /storage` |
+| 전원 상태 | 2초마다 `power` | 받는 곳이 없어 `status` 명령과 로그로만 보여 준다 |
+
+- 사료통 로드셀이 없어서 무게는 이 프로그램이 저장해 두고, STM32가 다시 켜지면 `set_tank`로 알려 준다.
+- 하단 모터는 보류라 STM32가 `retrieve`에 `DISABLED`로 답한다. 이때는 회수를 건너뛰고 식사 결과만 올린다.
+- 서버가 꺼져 있으면 결과를 파일에 보관했다가 다시 올린다. 그동안 새 급식은 받지 않는다.
+- STM32가 빠졌거나 무게를 모르면 배출하지 않고 `DEVICE_ERROR`로 거절을 기록한다.
+
+## 빌드
+
+이 폴더(`device/bridge`)에서 한다.
+
+```bash
+sudo apt install build-essential cmake libcurl4-openssl-dev nlohmann-json3-dev
+cmake -S . -B build && cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+## 실행
+
+기존 파이썬 급식 프로그램(`python -m feeder.main`)도 STM32와 급식 기록을 맡으므로 **둘을 함께 켜면 안 된다.**
+
+```bash
+build/bapgyeol_bridge --key-file ../sim/BG-0001.key
+```
+
+| 옵션 | 기본값 |
+|---|---|
+| `--key-file` 기기 키 파일 | 없음. `BAPGYEOL_DEVICE_KEY` 환경 변수가 있으면 그것을 먼저 쓴다 |
+| `--server` 서버 주소 | `BAPGYEOL_SERVER` 또는 `http://localhost:8080` |
+| `--port` 시리얼 포트 | `/dev/serial/by-id/`에서 찾는다 |
+| `--state` 저장 파일 | `bridge-state.json` |
+| `--socket` 명령 소켓 | `$XDG_RUNTIME_DIR/bapgyeol-bridge.sock` |
+
+시리얼 포트를 열 권한이 없으면 `sudo usermod -aG dialout $USER` 뒤 다시 로그인한다.
+
+자동 실행은 맨 위 README "Raspberry Pi에 설치하기" 7단계를 따른다.
+
+## 명령
+
+다른 터미널에서 보낸다. 처음에는 `tare`, `calibrate`, `tank`를 한 번씩 해야 급식이 된다.
+
+```bash
+build/bapgyeol_bridge send tare            # 빈 그릇 영점
+build/bapgyeol_bridge send calibrate 200   # 200g 추를 올린 뒤
+build/bapgyeol_bridge send tank 1500       # 사료통에 든 사료(g). 채울 때마다
+build/bapgyeol_bridge send status
+build/bapgyeol_bridge send reset           # 배출 실패를 고친 뒤
+```
+
+카메라 프로그램(`../feeder/camera_bridge.py`)은 강아지가 앉으면 `sit`, 자리를 떠나면 `gone`을 보낸다. 카메라가 고장 나면 `camera_error`, 돌아오면 `camera_ok`를 보낸다.
+
+실패하면 `{"ok": false, "code": ...}`가 온다: `BUSY`, `NOT_EATING`, `NO_SERVER`, `SERVER_ERROR`, `NO_STM32`, `BAD_COMMAND`, 또는 STM32의 에러 코드.
+
+## 전원 상태 (Nexus PDB)
+
+STM32가 Nexus PDB를 I2C로 1초마다 읽고, 이 프로그램이 `power`로 가져온다. `status` 응답의 `power`에 들어 있다.
+
+```json
+{"state": "battery", "fault": null, "charge": "idle", "out_12v": true, "pd": false, "inhibit": false,
+ "bt_mv": 15210, "v12_mv": 12030, "v5_mv": 5012, "vdda_mv": 3298, "retry": 0, "uptime_s": 123}
+```
+
+| 이름 | 값 |
+|---|---|
+| `state` | `init`, `usb_only`, `pd`(어댑터), `battery`, `low_batt`, `fault` |
+| `fault` | `null`(정상), `12v_uv`(전압 낮음), `12v_ov`(전압 높음), `watchdog` |
+| `charge` | `unknown`, `no_battery`, `charging`, `done`, `idle` |
+| `out_12v`, `pd`, `inhibit` | 12V 출력이 켜짐, PD 어댑터 연결됨, 명령이나 PDB 설정으로 12V를 막아 둠 |
+| `*_mv` | 배터리, 12V, 5V, PDB 내부 전압(mV). 측정하지 못하면 `null` |
+
+- `power`가 `null`이면 STM32가 PDB를 읽지 못하는 것이다(`PDB_ERROR`). 급식은 그대로 된다.
+- 펌웨어가 모르는 값은 `unsupported`로 온다.
+- `charge`가 `no_battery`면 `bt_mv`는 배터리가 아니라 충전기 전압이다.
+- 전류와 배터리 잔량(%)은 PDB가 재지 않는다.
+- 상태, 12V, 충전, 오류가 바뀔 때만 로그에 남긴다.
+
+## 알아 둘 것
+
+- 서버는 먹은 양을 `이번에 나온 양 - 남은 양`으로 다시 계산한다. 회수를 안 해서 전에 남은 밥이 있으면 서버 값이 실제보다 작다. 실제 값은 `status`와 로그에 나온다.
+- 온습도 센서는 밥그릇 안에 있지만 서버에는 사료통 값으로 저장된다.
+- STM32는 한 번에 500g까지만 배출한다. 그보다 큰 급식은 실패로 기록된다.

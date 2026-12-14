@@ -26,7 +26,7 @@
 ```
 보호자 폰·PC ──→ Pi 웹(가입·대시보드) ⇄ Flask API ⇄ MySQL
                                        ↑
-                  Pi 급식 프로그램(카메라 AI) ⇄ STM32(센서·모터)
+       카메라 AI ──→ Pi 통역 프로그램(C++) ⇄ STM32(센서·모터)
 ```
 
 **기술 스택**: Python, Flask, MySQL, OpenCV, HTML·CSS·JavaScript
@@ -50,6 +50,8 @@ server/                Flask 서버
     web/                   web/ 폴더를 / 에서 보여준다
 web/                   보호자 웹: css/style.css, js/api.js(API), js/icons.js(아이콘), js/app.js(화면)
 device/                Pi 급식기 프로그램
+  bridge/                서버와 STM32를 잇는 통역 프로그램 (C++)
+  feeder/camera_bridge.py  카메라 판정을 통역에 알린다
   sim/sim.py             가짜 급식기 (STM32·카메라 없이 서버와 한 바퀴)
 firmware/              STM32 펌웨어
 arduino/               (MVP에서 뺌, 2026-12-07)
@@ -115,23 +117,35 @@ Raspberry Pi 4 (4GB), Raspberry Pi OS 64-bit (Bookworm, Python 3.11) 기준. DB�
    .venv-ai/bin/python -m vision.run pi   # 판정과 초당 장수 확인
    ```
    picamera2가 numpy 버전 오류를 내면 `.venv-ai/bin/pip install "numpy<2"`로 맞춘다.
-6. **실행** (창 두 개)
+6. **실행** (창 세 개). STM32를 USB-C로 꽂고, 서버와 STM32를 잇는 통역 프로그램([device/bridge](device/bridge/README.md))을 먼저 빌드한다.
+   ```bash
+   sudo apt install -y build-essential cmake libcurl4-openssl-dev nlohmann-json3-dev
+   cmake -S device/bridge -B device/bridge/build && cmake --build device/bridge/build
+   ```
    ```bash
    .venv/bin/python server/run.py
-   cd device && .venv-ai/bin/python -m feeder.main --camera pi --fake-stm32
+   device/bridge/build/bapgyeol_bridge --key-file device/sim/BG-0001.key --state device/bridge/bridge-state.json
+   cd device && .venv-ai/bin/python -m feeder.camera_bridge --camera pi
    ```
-   STM32를 USB-C로 꽂았으면 `--fake-stm32`를 빼고 돌린다(주소는 `/dev/serial/by-id/`에서 찾고, 여러 개면 `--stm32 주소`). 처음에 펌웨어 버전이 나오면 연결된 것이다. 잘 되면 systemd 파일에서도 뺀다. 손으로 돌려 보고 잘 되면 Ctrl+C로 끄고 다음 단계로 간다.
-7. **자동 실행**: Pi가 켜지면 서버와 급식기 프로그램이 저절로 시작하고, 멈추면 다시 켜진다. 처음 한 번만 한다.
+   처음에는 저울 영점(`tare`)과 보정(`calibrate`), 사료통 무게(`tank`)를 한 번씩 알려 줘야 급식이 된다. 사료통 무게는 사료를 채울 때마다 다시 알려 준다.
+   ```bash
+   device/bridge/build/bapgyeol_bridge send tare            # 빈 그릇
+   device/bridge/build/bapgyeol_bridge send calibrate 200   # 200g 추를 올린 뒤
+   device/bridge/build/bapgyeol_bridge send tank 1500       # 사료통에 든 사료(g)
+   device/bridge/build/bapgyeol_bridge send status
+   ```
+   잘 되면 세 창을 Ctrl+C로 끄고 다음 단계로 간다.
+7. **자동 실행**: Pi가 켜지면 서버, 통역, 카메라 프로그램이 저절로 시작하고, 멈추면 다시 켜진다. 처음 한 번만 한다.
    ```bash
    mkdir -p ~/.config/systemd/user
    cp device/systemd/*.service ~/.config/systemd/user/
    systemctl --user daemon-reload
-   systemctl --user enable --now bapgyeol-server bapgyeol-feeder
+   systemctl --user enable --now bapgyeol-server bapgyeol-bridge bapgyeol-feeder
    sudo loginctl enable-linger $USER    # 로그인하지 않아도 켜지자마자 시작
    ```
-   - 상태: `systemctl --user status bapgyeol-feeder`, 로그: `journalctl --user -u bapgyeol-feeder -f`
-   - `git pull` 뒤에는 `systemctl --user restart bapgyeol-server bapgyeol-feeder`
-   - 손으로 실행해 볼 때는 먼저 `systemctl --user stop bapgyeol-feeder` (카메라는 한 프로그램만 쓴다)
+   - 상태: `systemctl --user status bapgyeol-bridge bapgyeol-feeder`, 로그: `journalctl --user -u bapgyeol-bridge -u bapgyeol-feeder -f`
+   - `git pull` 뒤에는 `cmake --build device/bridge/build`로 다시 빌드하고 `systemctl --user restart bapgyeol-server bapgyeol-bridge bapgyeol-feeder`. `device/systemd/`가 바뀌었으면 위의 `cp`부터 다시 한다
+   - 손으로 실행해 볼 때는 먼저 `systemctl --user stop bapgyeol-bridge bapgyeol-feeder` (카메라와 STM32는 한 프로그램만 쓴다)
 8. **보호자 확인**: 폰에서 `http://bapgyeol.local:8080/`(또는 Pi IP)로 가입 → 기기 코드 BG-0001 → 급식 설정. 시연 계정이면 `.venv/bin/python server/manage.py demo <이메일> on`.
 9. **확인할 것**: AI + 서버 + DB를 같이 돌릴 때 초당 장수와 메모리(`htop`). 느리면 `device/feeder/config.py`의 `FRAMES_PER_SEC`를 낮춘다.
 
@@ -151,7 +165,7 @@ Raspberry Pi 4 (4GB), Raspberry Pi OS 64-bit (Bookworm, Python 3.11) 기준. DB�
   ninja -C build -j 3 && sudo ninja -C build install && sudo ldconfig
   rpicam-hello --list-cameras
   ```
-- 실행할 때 `pi` 대신 `rpicam`을 쓴다: `python -m vision.run rpicam`, `python -m feeder.main --camera rpicam --fake-stm32`
+- 실행할 때 `pi` 대신 `rpicam`을 쓴다: `python -m vision.run rpicam`, `python -m feeder.camera_bridge --camera rpicam`
 - 7단계: 복사한 `~/.config/systemd/user/bapgyeol-feeder.service`에서 `--camera pi`를 `--camera rpicam`으로 바꾼다.
 
 보호자가 찍을 QR은 `.venv/bin/python server/manage.py qr`로 만든다(`qr/` 폴더에 이름 주소·IP 주소 두 장, SVG). 주소가 바뀌면 다시 만든다.

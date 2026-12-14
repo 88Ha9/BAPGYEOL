@@ -1,7 +1,16 @@
 # STM32 ↔ Pi 명령 목록 (WBS 2.4) — 초안
 
-2026-12-11 초안. 구범준 확인 전이다. 숫자는 모두 제안값이다.
-Pi 쪽 코드는 이 초안대로 `device/feeder/stm32.py`에 만들어 두었다(2026-12-12). 숫자는 `device/feeder/config.py`의 `STM32_`.
+2026-12-11 초안. 실제로는 C++ 통역 프로그램(`device/bridge`)이 STM32와 주고받는다(2026-12-14). 지금 펌웨어가 초안과 다른 점:
+
+- 사료통 로드셀이 없다. Pi가 `set_tank`(`g`)로 무게를 알려 주면 STM32가 나온 만큼 뺀다. 알려 주기 전에는 `tank_g`가 `null`이고 `dispense`는 `TANK_NOT_SET`으로 거절한다.
+- 배출량은 밥그릇 로드셀로 잰다. 한 번에 500g까지다.
+- 하단 모터가 보류라 `retrieve`는 `DISABLED`로 거절하고, `bowl_home`은 `null`이다.
+- `tare`와 `calibrate`(`g`: 추 무게)는 `target`이 `bowl`일 때만 된다. 실패하면 `NOT_STABLE`, `SENSOR_ERROR`, `BAD_VALUE`, `SAVE_ERROR`.
+- `read`에 `total_g`, `eaten_g`, `left_g`(전체, 먹은, 남긴 양)가 있고 `dispense_done`에 `total_g`가 있다. 모르는 값은 `null`이다.
+- `power`: 전원 보드(Nexus PDB) 상태. 값은 `device/bridge/README.md`에 있다.
+
+아래는 처음 초안이다.
+
 보드: STM32F401CCU6(WeAct Blackpill). 센서·모터는 이 보드에 연결하고, Pi와는 USB-C 케이블로 연결한다. 전원 기판(PCB)의 F411은 쓰지 않는다. ★ (2026-12-13, 범준 확인)
 USB-C는 PA11·PA12 핀을 쓴다. Notion 2.3 핀 배치의 S2(PA11)는 다른 핀으로 옮겨야 한다. ★ (2026-12-13, 범준 확인 필요)
 정해진 것(Notion 2.4, 2026-12-06): USB-C 한 줄(USB CDC 가상 시리얼), Pi는 `/dev/serial/by-id/…`로 연다, 한 줄에 JSON 하나(끝은 `\n`), 양쪽 모두 먼저 보낼 수 있다.

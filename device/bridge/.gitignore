@@ -1,0 +1,4 @@
+build/
+*.key
+.DS_Store
+bridge-state.json*

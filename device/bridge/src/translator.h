@@ -1,0 +1,125 @@
+// STM32의 말(한 줄에 JSON 하나)과 밥결 서버의 말(HTTP API)을 서로 옮긴다.
+// 시리얼, HTTP, 파일은 Io로만 쓰므로 하드웨어와 서버 없이 시험할 수 있다.
+#pragma once
+
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <optional>
+#include <string>
+
+#include <nlohmann/json.hpp>
+
+using json = nlohmann::json;
+
+struct ApiResult {
+  int status = 0;    // HTTP 상태. 0이면 서버에 연결하지 못했다
+  json data;         // 성공했을 때 응답의 data
+  std::string code;  // 실패했을 때 서버의 에러 코드
+  bool ok() const { return status >= 200 && status < 300; }
+};
+
+struct Io {
+  std::function<void(const std::string &line)> send_stm;  // 줄 끝의 \n은 붙이는 쪽에서 붙인다
+  std::function<ApiResult(const std::string &method, const std::string &path, const json &body)> api;
+  std::function<void(const json &state)> save;
+  std::function<std::string()> now_iso;  // 2026-12-14T08:12:00+09:00
+  std::function<std::string()> new_local_id;
+  std::function<void(const std::string &)> log;
+};
+
+class Translator {
+ public:
+  using Reply = std::function<void(const json &)>;
+
+  // first_id: 전에 쓰던 id와 겹치지 않는 값. saved: 전에 save로 저장한 값(처음이면 null)
+  Translator(Io io, int first_id, const json &saved, int64_t now_ms);
+
+  void on_stm_connected(int64_t now_ms);
+  void on_stm_disconnected();
+  void on_stm_line(const std::string &line);
+  void on_command(const std::string &line, Reply reply);  // 카메라 프로그램이나 사람이 보낸 명령
+  void tick(int64_t now_ms);                              // 0.1초마다 부른다
+
+ private:
+  enum class Phase { Idle, Dispensing, Eating, Retrieving, Reporting, Error };
+
+  struct Request {
+    int id;
+    std::string cmd;
+    std::string line;
+    int tries;
+    int64_t sent_ms;
+    Reply done;  // 응답. 끝내 답이 없으면 null
+  };
+
+  struct Meal {
+    int64_t feeding_id = 0;
+    int job_id = 0;  // STM32에 보낸 dispense나 retrieve의 id
+    int tank_before_g = 0;
+    int dispensed_g = 0;
+    int total_g = 0;
+    int left_g = 0;
+    int seen_eaten_g = 0;  // 지금까지 확인한 가장 많이 먹은 양
+    std::string served_at, eat_started_at, eat_ended_at;
+  };
+
+  // STM32에 보내기
+  int request(const std::string &cmd, const json &fields, Reply done);
+  void send_front();
+  void sync();
+  void send_tank();
+  void on_read(const json &r);
+  void on_event(const json &e);
+  void on_power(const json &r);
+
+  // 급식 한 번
+  void sit(const Reply &reply);
+  void start_dispense(int amount_g);
+  void finish_dispense(bool ok, int tank_after_g, std::optional<int> total_g);
+  void fail_dispense();
+  void update_left(int left_g);
+  void start_retrieve();
+  void finish_meal(const std::string &error);
+
+  // 서버에 보내기
+  void report(const std::string &path, json body);
+  void flush_reports();
+  void settle();
+  void send_status();
+  void send_storage();
+  void fetch_settings();
+  ApiResult call(const std::string &method, const std::string &path, const json &body);
+
+  void set_phase(Phase phase);
+  void save();
+  json status_json() const;
+  std::string state_name() const;
+  int eaten_g() const;
+
+  Io io_;
+  int64_t now_;
+  int next_id_;
+
+  bool connected_ = false;
+  bool synced_ = false;  // 연결한 뒤 read까지 한 번 받았다
+  std::deque<Request> requests_;
+  json last_read_;
+  json power_;                  // Nexus PDB의 전원 상태. 모르면 null
+  std::string power_summary_;   // 마지막으로 기록한 상태. 바뀔 때만 다시 기록한다
+
+  Phase phase_ = Phase::Idle;
+  std::string error_code_;
+  bool camera_failed_ = false;
+  std::optional<int> tank_g_;
+  bool tank_dirty_ = false;  // STM32에 아직 알리지 못한 새 무게
+  Meal meal_;
+  json reports_ = json::array();  // 서버에 아직 올리지 못한 결과
+  int64_t deadline_ = 0;
+  bool stopping_ = false;
+  bool accepted_ = true;  // STM32가 배출을 시작했다고 답했다
+
+  bool demo_ = false;
+  bool server_ok_ = true;
+  int64_t next_read_ = 0, next_power_ = 0, next_status_ = 0, next_storage_ = 0, next_settings_ = 0, next_report_ = 0;
+};

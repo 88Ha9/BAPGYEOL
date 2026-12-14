@@ -1,0 +1,15 @@
+# 밥결 통역 프로그램. 멈추면 10초 뒤 다시 켠다.
+# 빌드: device/bridge/README.md
+[Unit]
+Description=BAPGYEOL bridge (STM32 - server)
+After=bapgyeol-server.service
+Wants=bapgyeol-server.service
+
+[Service]
+WorkingDirectory=%h/BAPGYEOL/device/bridge
+ExecStart=%h/BAPGYEOL/device/bridge/build/bapgyeol_bridge --key-file %h/BAPGYEOL/device/sim/BG-0001.key
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
