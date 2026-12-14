@@ -6,6 +6,7 @@
 
 device 폴더에서 AI 환경(.venv-ai)으로 실행한다. 통역 프로그램을 먼저 켠다. Ctrl+C로 끝낸다.
 보내는 말: sit(앉음), gone(자리를 떠남), camera_error, camera_ok. 시연 모드인지는 통역의 status로 안다.
+시연 모드에서는 통역이 sit에 DEMO_MANUAL로 거절한다(배출·회수는 서버 /admin에서 누른 것만 한다).
 사진은 저장하거나 보내지 않는다.
 """
 import argparse
@@ -111,6 +112,8 @@ class CameraProgram:
         elif r["allowed"]:
             self.log(f"급식 허용 #{r['feeding_id']}: {r['amount_g']}g")
             self.finish_meal()
+        elif r["reason"] == "DEMO_MANUAL":        # 시연 모드: 급식은 서버 /admin에서 누른 것만 한다
+            self.log("시연 모드: 앉음을 봤지만 배출은 /admin에서 직접 합니다")
         else:                                     # 일어났다 다시 앉아야 또 요청한다
             self.log(f"급식 거절 #{r['feeding_id']}: {r['reason']}")
 

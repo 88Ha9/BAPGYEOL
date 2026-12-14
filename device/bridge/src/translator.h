@@ -80,6 +80,11 @@ class Translator {
   void send_storage();
   void send_details();
   void fetch_settings();
+
+  // 시연 모드: /admin에서 누른 모터 명령만 STM32로 보낸다
+  void poll_motor_commands();
+  void run_motor_command(const json &command);
+  void report_motor(int64_t id, bool ok, const std::string &code);
   ApiResult call(const std::string &method, const std::string &path, const json &body);
 
   void set_phase(Phase phase);
@@ -100,6 +105,7 @@ class Translator {
   std::string fw_;              // hello로 알게 된 STM32 펌웨어 버전
   std::optional<bool> lower_motor_;  // 하단 모터를 쓸 수 있나. retrieve에 답이 와야 안다
   bool details_refused_ = false;     // 서버에 세부정보를 받는 곳이 없다(404·405)
+  bool motor_refused_ = false;       // 서버에 모터 명령을 주는 곳이 없다(404·405)
 
   Phase phase_ = Phase::Idle;
   std::string error_code_;
@@ -112,7 +118,7 @@ class Translator {
   bool stopping_ = false;
   bool accepted_ = true;  // STM32가 배출을 시작했다고 답했다
 
-  bool demo_ = false;
+  bool demo_ = false;  // 시연 모드: 자동으로는 모터 명령을 보내지 않고, /admin 명령만 보낸다. 센서는 그대로 읽는다
   bool server_ok_ = true;
-  int64_t next_read_ = 0, next_power_ = 0, next_status_ = 0, next_storage_ = 0, next_details_ = 0, next_settings_ = 0, next_report_ = 0;
+  int64_t next_read_ = 0, next_power_ = 0, next_status_ = 0, next_storage_ = 0, next_details_ = 0, next_settings_ = 0, next_report_ = 0, next_motor_ = 0;
 };

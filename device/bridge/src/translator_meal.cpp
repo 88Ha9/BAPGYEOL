@@ -9,6 +9,12 @@
 using namespace bridge;
 
 void Translator::sit(const Reply &reply) {
+  if (demo_) {
+    // 시연 모드: 급식은 /admin에서 누른 것만 한다. 서버에 급식 요청도 하지 않는다
+    io_.log("시연 모드라 앉아도 배출하지 않습니다 (/admin에서 직접 누르세요)");
+    reply({{"ok", true}, {"allowed", false}, {"feeding_id", 0}, {"reason", "DEMO_MANUAL"}});
+    return;
+  }
   if (phase_ != Phase::Idle && phase_ != Phase::Error) {
     reply(refuse("BUSY"));
     return;
@@ -67,7 +73,7 @@ void Translator::start_dispense(int amount_g) {
     accepted_ = flag(r, "ok");
     if (accepted_) return;
     io_.log("배출을 시작하지 못했습니다 " + text(r, "code"));
-    if (r.is_null()) link_.request("stop", json::object(), [](const json &) {});
+    if (r.is_null() && !demo_) link_.request("stop", json::object(), [](const json &) {});
     fail_dispense();
   });
 }
@@ -121,6 +127,12 @@ void Translator::update_left(int left_g) {
 }
 
 void Translator::start_retrieve() {
+  if (demo_) {
+    // 시연 모드에서는 회수 모터를 저절로 돌리지 않는다. 식사 결과만 올린다
+    io_.log("시연 모드라 회수는 건너뜁니다");
+    finish_meal("");
+    return;
+  }
   deadline_ = now_ + kRetrieveMs;
   stopping_ = false;
   int id = link_.next_id();

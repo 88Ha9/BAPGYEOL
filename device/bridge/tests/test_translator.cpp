@@ -21,7 +21,9 @@ struct World {
   std::string state = "idle", dispense_code;
   json tank = nullptr, bowl = 0, total = nullptr, left = nullptr, temp = 24.5;
   int job = 0, dispenses = 0, retrieves = 0, stops = 0;
-  std::vector<std::string> to_pi, seen;
+  std::string motor_code;         // 비어 있지 않으면 motor 명령에 이 코드로 거절한다 (SG90이 없을 때 등)
+  std::vector<json> motors;       // STM32가 받은 motor 명령
+  std::vector<std::string> to_pi, seen, sent;  // sent: STM32가 답하지 않아도 Pi가 보낸 모든 명령
   int last_id = 0;
   // 펌웨어 test_feeder.c가 확인하는 응답과 같은 모양이다
   json power = json::parse(
@@ -31,7 +33,8 @@ struct World {
   std::string last_reply;
 
   // 서버
-  bool server_up = true, details_missing = false;
+  bool server_up = true, details_missing = false, motor_missing = false, demo = false;
+  std::vector<json> admin;  // /admin이 만든 명령. 한 번 가져가면 비운다
   int lose_replies = 0;
   json decision = {{"allowed", true}, {"feeding_id", 41}, {"amount_g", 100}, {"reason", nullptr}};
   std::vector<json> calls;
@@ -44,6 +47,7 @@ struct World {
   void stm(const std::string &line) {
     json q = json::parse(line);
     CHECK(line.size() < 255);
+    sent.push_back(q["cmd"]);
     if (!answering) return;
     std::string cmd = q["cmd"];
     int id = q["id"];
@@ -73,6 +77,12 @@ struct World {
         r.update(power);
     }
     if (cmd == "stop") stops++;
+    if (cmd == "motor") {
+      if (!motor_code.empty())
+        r = {{"id", id}, {"ok", false}, {"code", motor_code}};
+      else
+        motors.push_back(q);
+    }
     if (cmd == "calibrate") CHECK(q["target"] == "bowl" && q["g"] == 200);
     if (cmd == "dispense") {
       CHECK(q["g"] == 100);
@@ -106,13 +116,17 @@ struct World {
       lose_replies--;
       return r;
     }
-    if (path == "/details" && details_missing) {
+    if ((path == "/details" && details_missing) || (path == "/motor-commands" && motor_missing && method == "GET")) {
       r.status = 404;
       r.code = "NOT_FOUND";
       return r;
     }
     r.status = 200;
-    r.data = path == "/feed-requests" ? decision : path == "/settings" ? json{{"demo", true}} : json::object();
+    r.data = path == "/feed-requests" ? decision : path == "/settings" ? json{{"demo", demo}} : json::object();
+    if (path == "/motor-commands" && method == "GET") {
+      r.data = {{"commands", admin}};
+      admin.clear();
+    }
     return r;
   }
 
@@ -204,7 +218,7 @@ static void test_whole_meal() {
   w.run(60000);
   json s = w.last("/storage");
   CHECK(s["tank_weight_g"] == 900 && s["temperature_c"] == 24.5 && s["humidity_pct"] == 48.0);
-  CHECK(w.say("status")["demo"] == true);
+  CHECK(w.say("status")["demo"] == false);
 }
 
 static void test_not_eaten() {
@@ -523,6 +537,237 @@ static void test_power() {
   CHECK(w.say("status")["power"].is_null());
 }
 
+
+// ---- 시연 모드: 자동으로는 명령을 보내지 않고 /admin에서 누른 것만 보낸다 ----
+
+// STM32로 나가도 되는 것은 센서·연결·사료통 무게 알리기뿐이다
+static bool is_sensor_command(const std::string &cmd) {
+  return cmd == "hello" || cmd == "read" || cmd == "power" || cmd == "set_tank";
+}
+
+static void test_demo_sends_no_motor_commands() {
+  World w;
+  w.demo = true;
+  w.start();
+  w.run(7000);
+  CHECK(w.say("tank 1000")["ok"] == true);
+  w.run(2000);
+
+  json r = w.say("sit");  // 카메라가 앉음을 알려도 배출하지 않고 서버에 급식을 요청하지도 않는다
+  CHECK(r["ok"] == true && r["allowed"] == false && r["reason"] == "DEMO_MANUAL" && r["feeding_id"] == 0);
+  w.run(5000);
+  CHECK(w.count("/feed-requests") == 0 && w.dispenses == 0 && w.phase() == "idle");
+  CHECK(w.say("gone")["code"] == "NOT_EATING");
+
+  for (const std::string &cmd : w.seen) CHECK(is_sensor_command(cmd));
+  CHECK(w.stops == 0 && w.retrieves == 0 && w.motors.empty());
+}
+
+// 센서는 시연 모드에서도 그대로 읽고 서버에 올린다
+static void test_demo_sensors_still_work() {
+  World w;
+  w.demo = true;
+  w.start();
+  w.run(7000);
+  w.say("tank 1000");
+  w.run(70000);
+  json s = w.last("/storage");
+  CHECK(s["tank_weight_g"] == 1000 && s["temperature_c"] == 24.5 && s["humidity_pct"] == 48.0);
+  json d = w.last("/details");
+  CHECK(d["stm32"]["connected"] == true && d["power"]["v12_mv"] == 12030 && d["motor"]["state"] == "idle");
+  json st = w.say("status");
+  CHECK(st["demo"] == true && st["tank_g"] == 1000 && st["temp_c"] == 24.5 && st["hum_pct"] == 48.0 && st["power"]["v5_mv"] == 5012);
+  CHECK(w.last("/status")["state"] == "idle");
+  w.temp = 31.0;  // 값이 바뀌면 따라간다
+  w.run(70000);
+  CHECK(w.last("/storage")["temperature_c"] == 31.0);
+}
+
+// 시연 모드로 바뀌었을 때 이미 하던 급식도 회수·멈춤을 저절로 보내지 않는다
+static void test_demo_switched_on_mid_meal() {
+  World w;
+  w.retrieve_enabled = true;
+  w.serve();  // 일반 모드로 배출까지 끝났다
+  w.demo = true;
+  w.run(6000);
+  w.left = 40;
+  w.run(2000);
+  w.say("gone");
+  w.run(3000);
+  CHECK(w.retrieves == 0 && w.stops == 0);  // 회수를 보내지 않는다
+  CHECK(w.last("/feedings/41/meal")["left_g"] == 40 && w.phase() == "idle");  // 식사 결과는 올린다
+
+  World v;  // 배출 중에 바뀌어 끝나지 않아도 stop을 저절로 보내지 않는다
+  v.start();
+  v.say("tank 1000");
+  v.run(2000);
+  v.say("sit");
+  v.run(1000);
+  CHECK(v.phase() == "dispensing");
+  v.demo = true;
+  v.run(60000);
+  CHECK(v.stops == 0 && v.last("/feedings/41/dispense")["result"] == "failed");
+}
+
+// STM32가 배출에 답하지 않는 사이에 시연 모드가 되면, 답이 끝내 없어도 stop을 저절로 보내지 않는다
+static void test_demo_no_stop_after_lost_dispense_reply() {
+  World w;
+  w.start();
+  w.say("tank 1000");
+  w.run(2000);
+  int fetches = w.count("/settings");
+  while (w.count("/settings") == fetches) w.run(100);  // 설정을 막 읽은 직후에 맞춘다. 다음은 5초 뒤
+  w.run(2500);
+  w.answering = false;
+  CHECK(w.say("sit")["allowed"] == true);
+  w.demo = true;
+  w.run(4000);  // 설정을 다시 읽어 시연 모드가 되고, 그 뒤에 배출 명령이 끝내 답 없이 끝난다
+  CHECK(w.say("status")["demo"] == true);
+  size_t dispense_lines = 0;
+  for (auto &c : w.sent) dispense_lines += c == "dispense";
+  CHECK(dispense_lines == 3);  // 다시 보내기까지만
+  for (auto &c : w.sent) CHECK(c != "stop");
+}
+
+static std::string last_motor_status(World &w, int id) {
+  json b = w.last("/motor-commands/" + std::to_string(id));
+  return b.is_null() ? "" : b["status"].get<std::string>() + (b.contains("code") ? ":" + b["code"].get<std::string>() : "");
+}
+
+// /admin 명령만 STM32로 나가고, 결과는 서버에 올라간다
+static void test_demo_admin_commands() {
+  World w;
+  w.demo = true;
+  w.start();
+  w.run(7000);
+  w.say("tank 1000");
+  w.run(2000);
+  w.admin = {{{"id", 7}, {"action", "run"}, {"motor", "feeder"}, {"speed", -60}, {"ms", 1500}},
+             {{"id", 8}, {"action", "angle"}, {"motor", "divider"}, {"deg", 90}},
+             {{"id", 9}, {"action", "run"}, {"motor", "bowl"}, {"speed", 40}, {"ms", 800}}};
+  w.run(2000);
+  CHECK(w.motors.size() == 3);
+  if (w.motors.size() != 3) return;
+  CHECK(w.motors[0]["motor"] == "feeder" && w.motors[0]["speed"] == -60 && w.motors[0]["ms"] == 1500);
+  CHECK(w.motors[1]["motor"] == "divider" && w.motors[1]["deg"] == 90 && !w.motors[1].contains("speed"));
+  CHECK(w.motors[2]["motor"] == "bowl");
+  CHECK(last_motor_status(w, 7) == "done" && last_motor_status(w, 8) == "done" && last_motor_status(w, 9) == "done");
+
+  w.admin = {{{"id", 10}, {"action", "dispense"}, {"g", 100}}};  // 배출은 STM32의 기존 순서. 서버 급식 기록은 만들지 않는다
+  w.run(2000);
+  CHECK(w.dispenses == 1 && last_motor_status(w, 10) == "done" && w.count("/feed-requests") == 0);
+  w.done(100, 100);
+  w.run(2000);
+  CHECK(w.phase() == "idle" && w.count("/feedings/41/dispense") == 0);
+  CHECK(w.say("status")["tank_g"] == 900);  // 사료통 무게는 STM32가 센 대로 따라간다
+
+  w.admin = {{{"id", 11}, {"action", "stop"}}};
+  w.run(2000);
+  CHECK(w.stops == 1 && last_motor_status(w, 11) == "done");
+
+  int polls = w.count("/motor-commands");  // 1초마다 가져온다
+  w.run(10000);
+  CHECK(w.count("/motor-commands") >= polls + 8 && w.count("/motor-commands") <= polls + 11);
+}
+
+// 서버가 잘못 준 값은 STM32로 보내지 않는다
+static void test_demo_admin_rejects_bad_values() {
+  World w;
+  w.demo = true;
+  w.start();
+  w.run(7000);
+  w.admin = {{{"id", 1}, {"action", "run"}, {"motor", "feeder"}, {"speed", 0}, {"ms", 1000}},
+             {{"id", 2}, {"action", "run"}, {"motor", "feeder"}, {"speed", 101}, {"ms", 1000}},
+             {{"id", 3}, {"action", "run"}, {"motor", "feeder"}, {"speed", 50}, {"ms", 60000}},
+             {{"id", 4}, {"action", "run"}, {"motor", "divider"}, {"speed", 50}, {"ms", 1000}},
+             {{"id", 5}, {"action", "angle"}, {"motor", "divider"}, {"deg", 200}},
+             {{"id", 6}, {"action", "angle"}, {"motor", "feeder"}, {"deg", 10}},
+             {{"id", 7}, {"action", "dispense"}, {"g", 501}},
+             {{"id", 8}, {"action", "spin"}},
+             {{"action", "stop"}}};  // id가 없는 것은 무시
+  w.run(2000);
+  for (int id = 1; id <= 7; id++) CHECK(last_motor_status(w, id) == "failed:BAD_VALUE");
+  CHECK(last_motor_status(w, 8) == "failed:BAD_COMMAND");
+  CHECK(w.motors.empty() && w.dispenses == 0 && w.stops == 0);
+}
+
+// 이 기기에는 SG90이 없다: STM32가 거절해도 오류 상태가 되지 않고, 센서와 다른 모터는 그대로다
+static void test_demo_admin_without_divider() {
+  World w;
+  w.demo = true;
+  w.start();
+  w.run(7000);
+  w.say("tank 1000");
+  w.motor_code = "DISABLED";
+  w.admin = {{{"id", 20}, {"action", "angle"}, {"motor", "divider"}, {"deg", 90}}};
+  w.run(2000);
+  CHECK(last_motor_status(w, 20) == "failed:DISABLED");
+  CHECK(w.phase() == "idle" && w.last("/status")["state"] == "idle" && w.say("status")["stm32"] == true);
+  w.motor_code.clear();
+  w.admin = {{{"id", 21}, {"action", "run"}, {"motor", "feeder"}, {"speed", 50}, {"ms", 500}}};
+  w.run(2000);
+  CHECK(last_motor_status(w, 21) == "done");
+  w.run(65000);
+  CHECK(w.last("/storage")["tank_weight_g"] == 1000);
+
+  World v;  // 회수는 하단 모터가 보류라 DISABLED. 이것도 오류 상태가 아니다
+  v.demo = true;
+  v.start();
+  v.run(7000);
+  v.admin = {{{"id", 30}, {"action", "retrieve"}}};
+  v.run(2000);
+  CHECK(last_motor_status(v, 30) == "failed:DISABLED" && v.phase() == "idle");
+  v.run(65000);
+  CHECK(v.last("/details")["motor"]["lower_motor_enabled"] == false);
+}
+
+static void test_demo_admin_stm_not_answering() {
+  World w;
+  w.demo = true;
+  w.start();
+  w.run(7000);
+  w.answering = false;
+  w.admin = {{{"id", 40}, {"action", "run"}, {"motor", "bowl"}, {"speed", 50}, {"ms", 500}}};
+  w.run(6000);
+  CHECK(last_motor_status(w, 40) == "failed:NO_ANSWER");
+
+  World v;  // STM32가 연결되지 않았다
+  v.demo = true;
+  v.start();
+  v.run(7000);
+  v.t->on_stm_disconnected();
+  v.admin = {{{"id", 41}, {"action", "stop"}}};
+  v.run(2000);
+  CHECK(last_motor_status(v, 41) == "failed:NO_STM32");
+}
+
+// 시연 모드가 아니면 명령을 가져오지도 않고, 가져온 명령도 보내지 않는다
+static void test_not_demo_ignores_admin() {
+  World w;
+  w.start();
+  w.run(7000);
+  w.admin = {{{"id", 50}, {"action", "run"}, {"motor", "feeder"}, {"speed", 50}, {"ms", 500}}};
+  w.run(10000);
+  CHECK(w.count("/motor-commands") == 0 && w.motors.empty());
+
+  w.demo = true;
+  w.run(6000);  // 시연 모드가 켜지면 비로소 가져온다
+  CHECK(w.motors.size() == 1);
+}
+
+// 서버가 아직 모터 명령을 모를 때(404)는 로그를 한 번만 남기고 서버 연결 상태를 흔들지 않는다
+static void test_demo_old_server() {
+  World w;
+  w.demo = true;
+  w.motor_missing = true;
+  w.start();
+  w.run(30000);
+  CHECK(w.say("status")["server"] == true);
+  int logs = 0;
+  for (auto &s : w.logs) logs += s.find("/motor-commands") != std::string::npos;
+  CHECK(logs == 1);
+}
+
 int main() {
   test_power();
   test_whole_meal();
@@ -538,6 +783,16 @@ int main() {
   test_stm_reboot();
   test_lost_reply_and_garbage();
   test_commands();
+  test_demo_sends_no_motor_commands();
+  test_demo_sensors_still_work();
+  test_demo_switched_on_mid_meal();
+  test_demo_no_stop_after_lost_dispense_reply();
+  test_demo_admin_commands();
+  test_demo_admin_rejects_bad_values();
+  test_demo_admin_without_divider();
+  test_demo_admin_stm_not_answering();
+  test_not_demo_ignores_admin();
+  test_demo_old_server();
   if (failures == 0) std::printf("모두 통과\n");
   return failures != 0;
 }

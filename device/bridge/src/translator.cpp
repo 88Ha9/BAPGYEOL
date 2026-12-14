@@ -169,7 +169,7 @@ void Translator::tick(int64_t now_ms) {
   }
 
   if ((phase_ == Phase::Dispensing || phase_ == Phase::Retrieving) && now_ >= deadline_) {
-    if (!stopping_ && link_.connected()) {
+    if (!stopping_ && link_.connected() && !demo_) {  // 시연 모드에서는 stop도 저절로 보내지 않는다
       io_.log("STM32가 제때 끝내지 못해 멈춥니다");
       stopping_ = true;
       deadline_ = now_ + kStopMs;
@@ -183,6 +183,7 @@ void Translator::tick(int64_t now_ms) {
 
   if (now_ >= next_report_) flush_reports();
   if (now_ >= next_settings_) fetch_settings();
+  if (demo_ && now_ >= next_motor_) poll_motor_commands();
   if (now_ >= next_status_) send_status();
   if (synced_ && now_ >= next_storage_) send_storage();
   if (now_ >= next_details_) send_details();

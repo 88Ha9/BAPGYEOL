@@ -14,7 +14,7 @@ find_package(nlohmann_json 3.9 REQUIRED)
 
 add_library(translator
   src/stm_link.cpp src/translator.cpp src/translator_command.cpp src/translator_meal.cpp
-  src/translator_server.cpp src/translator_state.cpp)
+  src/translator_motor.cpp src/translator_server.cpp src/translator_state.cpp)
 target_include_directories(translator PUBLIC src)
 target_link_libraries(translator PUBLIC nlohmann_json::nlohmann_json)
 

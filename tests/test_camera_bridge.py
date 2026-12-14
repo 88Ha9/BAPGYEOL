@@ -13,8 +13,8 @@ from feeder.leave_check import NO_DOG, NOT_SIT, SIT, CameraError
 
 
 class FakeBridge:
-    def __init__(self, state="idle", allowed=True, demo=True):
-        self.state, self.allowed, self.demo = state, allowed, demo
+    def __init__(self, state="idle", allowed=True, demo=True, reason="TOO_SOON"):
+        self.state, self.allowed, self.demo, self.reason = state, allowed, demo, reason
         self.down = 0           # 이만큼은 답하지 않는다
         self.got = []
 
@@ -32,7 +32,7 @@ class FakeBridge:
             if self.allowed:
                 self.state = "dispensing"
                 return {"ok": True, "allowed": True, "feeding_id": 7, "amount_g": 100}
-            return {"ok": True, "allowed": False, "feeding_id": 7, "reason": "TOO_SOON"}
+            return {"ok": True, "allowed": False, "feeding_id": 7, "reason": self.reason}
         if command == "gone":
             self.state = "idle"
         return {"ok": True}
@@ -66,6 +66,24 @@ def test_one_meal():
 
 def test_waits_while_still_there():
     assert "gone" not in run(FakeBridge(), lambda t: SIT if t < 5 else NOT_SIT)
+
+
+def test_demo_manual_does_not_dispense_and_does_not_crash():
+    """시연 모드: 통역이 sit을 DEMO_MANUAL로 거절한다. 카메라는 알려 주기만 하고, 앉아 있는 동안 다시 요청하지 않는다."""
+    bridge = FakeBridge(allowed=False, reason="DEMO_MANUAL")
+    logs = []
+    now = [0.0]
+
+    def frames():
+        while now[0] < 60:
+            now[0] += 1 / config.FRAMES_PER_SEC
+            yield now[0], SIT
+        raise CameraError("끝")
+
+    with pytest.raises(CameraError):
+        CameraProgram(bridge, frames(), lambda demo: Judge(), sleep=lambda s: None, out=logs.append).run()
+    assert bridge.got.count("sit") == 1 and "gone" not in bridge.got
+    assert any("/admin" in line for line in logs)
 
 
 def test_rejected_asks_again_only_after_standing_up():
