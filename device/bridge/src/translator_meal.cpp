@@ -33,10 +33,17 @@ void Translator::sit(const Reply &reply) {
   }
   bool allowed = flag(r.data, "allowed");
   auto amount = whole(r.data, "amount_g");
+  // 기기가 직접 거절했는데 서버가 허용하더라도 배출하지 않는다. 사료통 무게도 모를 수 있다
+  if (allowed && body.contains("local_reject_reason")) {
+    io_.log("서버가 허용했지만 기기가 거절한 요청이라 배출하지 않습니다: " + text(body, "local_reject_reason"));
+    allowed = false;
+  }
+  if (allowed && (!amount || !tank_g_)) allowed = false;
   json out = {{"ok", true}, {"allowed", allowed}, {"feeding_id", *feeding_id}};
-  if (!allowed || !amount) {
-    out["reason"] = text(r.data, "reason");
-    io_.log("급식 거절: " + text(r.data, "reason"));
+  if (!allowed) {
+    std::string reason = body.contains("local_reject_reason") ? text(body, "local_reject_reason") : text(r.data, "reason");
+    out["reason"] = reason;
+    io_.log("급식 거절: " + reason);
     reply(out);
     return;
   }

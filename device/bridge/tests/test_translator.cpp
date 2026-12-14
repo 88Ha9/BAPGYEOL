@@ -303,6 +303,21 @@ static void test_local_reject() {
   CHECK(w.dispenses == 0);
 }
 
+// 기기가 직접 거절했는데 서버가 허용해도 배출하지 않는다 (사료통 무게를 모를 때 역참조하지 않는다)
+static void test_local_reject_overrides_server() {
+  World w;  // 기본 decision은 allowed: true
+  w.start();
+  w.run(2000);
+  json r = w.say("sit");  // 사료통 무게를 아직 모른다
+  CHECK(r["ok"] == true && r["allowed"] == false && r["reason"] == "DEVICE_ERROR");
+  CHECK(w.last("/feed-requests")["local_reject_reason"] == "DEVICE_ERROR");
+  CHECK(w.dispenses == 0 && w.phase() == "idle");
+  w.say("tank 5");
+  w.run(2000);
+  r = w.say("sit");
+  CHECK(r["allowed"] == false && r["reason"] == "NO_FOOD" && w.dispenses == 0);
+}
+
 static void test_server_down() {
   World w;
   w.serve();
@@ -452,6 +467,7 @@ int main() {
   test_retrieve();
   test_dispense_fails();
   test_local_reject();
+  test_local_reject_overrides_server();
   test_server_down();
   test_restart_while_dispensing();
   test_stm_reboot();

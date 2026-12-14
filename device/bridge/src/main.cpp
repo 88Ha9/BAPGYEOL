@@ -144,7 +144,10 @@ int main(int argc, char **argv) {
     std::string arg = argv[i];
     if (arg == "send") {
       for (i++; i < argc; i++) message += (message.empty() ? "" : " ") + std::string(argv[i]);
-      if (message.empty()) break;
+      if (message.empty()) {
+        std::cerr << kUsage;
+        return 2;
+      }
       std::string reply = ControlSocket::ask(socket, message);
       if (reply.empty()) {
         std::cerr << "통역 프로그램이 답하지 않습니다: " << socket << "\n";
