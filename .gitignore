@@ -7,8 +7,12 @@ device/sim/*.key
 *.key
 .DS_Store
 88Ag9-handoff.zip
+
+# Claude
 CLAUDE.md
 .claude/
+.omc/
+
 device/.env
 device/.venv-ai/
 
@@ -18,3 +22,6 @@ device/models/
 
 # 만든 QR (주소가 바뀌면 다시 만든다)
 qr/
+
+# Visual Studio Code
+.vscode/
