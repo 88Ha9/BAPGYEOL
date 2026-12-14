@@ -21,7 +21,7 @@
 | --- | --- |
 | Raspberry Pi 4 (4GB) | Flask 서버, MariaDB, 카메라 AI, 급식 순서, 웹 화면 |
 | Pi 카메라 모듈 | 앉기 인식용 영상 (저장·전송하지 않는다) |
-| STM32 | 로드셀(HX711), 온습도(DHT22), 모터(MG996R), 그릇 위치 스위치 |
+| STM32 | 로드셀(HX711), 온습도(DHT22), 모터(MG996R, 칸막이 SG90), 그릇 위치 스위치 |
 
 ```
 보호자 폰·PC ──→ Pi 웹(가입·대시보드) ⇄ Flask API ⇄ MySQL
@@ -134,6 +134,25 @@ Raspberry Pi 4 (4GB), Raspberry Pi OS 64-bit (Bookworm, Python 3.11) 기준. DB�
    - 손으로 실행해 볼 때는 먼저 `systemctl --user stop bapgyeol-feeder` (카메라는 한 프로그램만 쓴다)
 8. **보호자 확인**: 폰에서 `http://bapgyeol.local:8080/`(또는 Pi IP)로 가입 → 기기 코드 BG-0001 → 급식 설정. 시연 계정이면 `.venv/bin/python server/manage.py demo <이메일> on`.
 9. **확인할 것**: AI + 서버 + DB를 같이 돌릴 때 초당 장수와 메모리(`htop`). 느리면 `device/feeder/config.py`의 `FRAMES_PER_SEC`를 낮춘다.
+
+#### Pi에 Ubuntu 24.04가 깔려 있을 때 (2026-12-13, 실제 Pi에서 확인 전)
+
+`picamera2`가 없어서 Pi 카메라를 `rpicam-vid`로 읽는다. 위 순서에서 이것만 다르다.
+
+- 1단계: `python3-picamera2`를 빼고 설치한다. 카메라 권한도 준다: `sudo usermod -aG dialout,video $USER`
+- 5단계: `.venv-ai`를 `--system-site-packages` 없이 만들고, 카메라 프로그램은 소스로 만든다(Raspberry Pi 공식 문서의 화면 없는 방법).
+  ```bash
+  sudo apt install -y git meson ninja-build cmake pkg-config g++ python3-jinja2 python3-yaml python3-ply libyaml-dev libboost-dev libboost-program-options-dev libgnutls28-dev openssl libtiff-dev libjpeg-dev libpng-dev libexif-dev libdrm-dev
+  git clone https://github.com/raspberrypi/libcamera.git ~/libcamera && cd ~/libcamera
+  meson setup build --buildtype=release -Dpipelines=rpi/vc4 -Dipas=rpi/vc4 -Dv4l2=true -Dgstreamer=disabled -Dtest=false -Dlc-compliance=disabled -Dcam=disabled -Dqcam=disabled -Ddocumentation=disabled -Dpycamera=disabled
+  ninja -C build -j 3 && sudo ninja -C build install && sudo ldconfig
+  git clone https://github.com/raspberrypi/rpicam-apps.git ~/rpicam-apps && cd ~/rpicam-apps
+  meson setup build --buildtype=release -Denable_libav=disabled -Denable_drm=enabled -Denable_egl=disabled -Denable_qt=disabled -Denable_opencv=disabled -Denable_tflite=disabled -Denable_hailo=disabled
+  ninja -C build -j 3 && sudo ninja -C build install && sudo ldconfig
+  rpicam-hello --list-cameras
+  ```
+- 실행할 때 `pi` 대신 `rpicam`을 쓴다: `python -m vision.run rpicam`, `python -m feeder.main --camera rpicam --fake-stm32`
+- 7단계: 복사한 `~/.config/systemd/user/bapgyeol-feeder.service`에서 `--camera pi`를 `--camera rpicam`으로 바꾼다.
 
 보호자가 찍을 QR은 `.venv/bin/python server/manage.py qr`로 만든다(`qr/` 폴더에 이름 주소·IP 주소 두 장, SVG). 주소가 바뀌면 다시 만든다.
 

@@ -8,7 +8,7 @@
   bowl_g()            그릇 무게 (g, 빈 그릇이 0)
   environment()       (온도 °C, 습도 %)
   dispense(target_g)  목표량만큼 배출하고 (배출 전, 배출 후) 사료통 무게를 준다. 안 나오면 HardwareError("NO_OUTPUT")
-  retrieve()          그릇을 기울여 남은 사료를 회수통에 붓고 제자리로. 제자리가 아니면 HardwareError("BOWL_POSITION_ERROR")
+  retrieve()          밥그릇을 옮기고 칸막이로 남은 사료를 회수통에 버린 뒤 제자리로. 제자리가 아니면 HardwareError("BOWL_POSITION_ERROR")
 """
 import random
 import time

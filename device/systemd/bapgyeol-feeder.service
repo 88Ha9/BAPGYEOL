@@ -1,5 +1,6 @@
 # 밥결 급식기 프로그램 (카메라 + STM32). 서버 다음에 시작하고, 멈추면 10초 뒤 다시 켠다.
 # STM32를 USB-C로 꽂고 손으로 돌려 본 뒤 ExecStart의 --fake-stm32 를 뺀다 (feeder/stm32.py).
+# Pi에 Ubuntu를 깔았으면 --camera pi 를 --camera rpicam 으로 바꾼다 (README).
 [Unit]
 Description=BAPGYEOL feeder
 After=bapgyeol-server.service

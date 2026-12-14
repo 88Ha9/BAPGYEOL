@@ -2,7 +2,8 @@
 
   python -m vision.run images <폴더>     사진마다 판정 (모델이 우리 강아지를 잘 보는지 확인)
   python -m vision.run webcam            맥 웹캠으로 계속 판정, 앉기 3초면 "급식 요청!"
-  python -m vision.run pi                Pi 카메라로 같은 일
+  python -m vision.run pi                Pi 카메라로 같은 일 (Pi OS)
+  python -m vision.run rpicam            Pi 카메라로 같은 일 (Ubuntu)
   python -m vision.run --demo webcam     시연 모드: 사람이 앉았는지 본다 (아빠다리·쭈그려 앉기)
 
 device 폴더에서 실행한다. 모델 파일은 먼저 python -m vision.get_models 로 받는다. 사진·영상은 저장하지 않는다. Ctrl+C로 끝낸다.
@@ -78,15 +79,14 @@ def main(argv=None):
     sub.add_parser("images").add_argument("folder")
     sub.add_parser("webcam").add_argument("--index", type=int, default=0)
     sub.add_parser("pi")
+    sub.add_parser("rpicam")
     args = p.parse_args(argv)
     try:
         det = PersonPoseDetector() if args.demo else DogPoseDetector()
         if args.source == "images":
             run_images(det, args.folder)
-        elif args.source == "webcam":
-            run_live(det, camera.webcam(args.index))
         else:
-            run_live(det, camera.pi_camera())
+            run_live(det, camera.open_camera(args.source, getattr(args, "index", 0)))
     except CameraError as e:
         sys.exit(f"카메라 오류: {e}")
     except RuntimeError as e:
