@@ -27,6 +27,7 @@ def test_unknown_api_still_json(client):
 def test_web_assets_served(client):
     for path, kind in (("/js/theme.js", "javascript"), ("/js/api.js", "javascript"), ("/js/app.js", "javascript"),
                        ("/js/icons.js", "javascript"), ("/css/style.css", "css"),
+                       ("/js/ui.js", "javascript"), ("/js/util.js", "javascript"), ("/js/views/home.js", "javascript"),
                        ("/img/logo.png", "image/png")):
         r = client.get(path)
         assert r.status_code == 200, path

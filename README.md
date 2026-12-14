@@ -48,7 +48,8 @@ server/                Flask 서버
     status/                급식기 상태
     storage/               사료통 온도·습도·무게
     web/                   web/ 폴더를 / 에서 보여준다
-web/                   보호자 웹: css/style.css, js/api.js(API), js/icons.js(아이콘), js/app.js(화면)
+web/                   보호자 웹: css/style.css, js/api.js(API), js/icons.js(아이콘)
+                         js/app.js(주소·메뉴), js/ui.js·util.js(공통), js/views/(화면별)
 device/                Pi 급식기 프로그램
   bridge/                서버와 STM32를 잇는 통역 프로그램 (C++)
   vision/                카메라 AI (앉음 판정)
