@@ -127,6 +127,10 @@ void Translator::start_retrieve() {
   meal_.job_id = id;
   save();
   link_.request("retrieve", json::object(), [this, id](const json &r) {
+    if (flag(r, "ok"))
+      lower_motor_ = true;
+    else if (text(r, "code") == "DISABLED")
+      lower_motor_ = false;
     if (flag(r, "ok") || phase_ != Phase::Retrieving || meal_.job_id != id) return;
     if (text(r, "code") == "DISABLED") {
       io_.log("하단 모터가 보류라 회수는 건너뜁니다");

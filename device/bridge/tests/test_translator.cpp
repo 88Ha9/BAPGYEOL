@@ -31,7 +31,7 @@ struct World {
   std::string last_reply;
 
   // 서버
-  bool server_up = true;
+  bool server_up = true, details_missing = false;
   int lose_replies = 0;
   json decision = {{"allowed", true}, {"feeding_id", 41}, {"amount_g", 100}, {"reason", nullptr}};
   std::vector<json> calls;
@@ -104,6 +104,11 @@ struct World {
     calls.push_back({{"method", method}, {"path", path}, {"body", body}});
     if (lose_replies > 0) {
       lose_replies--;
+      return r;
+    }
+    if (path == "/details" && details_missing) {
+      r.status = 404;
+      r.code = "NOT_FOUND";
       return r;
     }
     r.status = 200;
@@ -318,6 +323,64 @@ static void test_local_reject_overrides_server() {
   CHECK(r["allowed"] == false && r["reason"] == "NO_FOOD" && w.dispenses == 0);
 }
 
+// 모터·전압을 묶어 서버에 올린다
+static void test_details() {
+  World w;
+  w.start();
+  w.run(5000);
+  json d = w.last("/details");
+  CHECK(d["measured_at"].is_string() && d["stm32"]["connected"] == true && d["stm32"]["fw"] == "0.1");
+  CHECK(d["motor"]["state"] == "idle" && d["motor"]["bowl_home"].is_null() && d["motor"]["lower_motor_enabled"].is_null());
+  // 12V·5V 레일 전압만 올리고 배터리 전압과 내부 값은 올리지 않는다
+  CHECK(d["power"] == json::parse(R"({"state":"battery","fault":null,"out_12v":true,"v12_mv":12030,"v5_mv":5012})"));
+  int n = w.count("/details");
+  w.run(30000);
+  CHECK(w.count("/details") == n);  // 1분에 한 번
+  w.power["v12_mv"] = 10800;        // 전원이 바뀌면 바로 보낸다
+  w.power["state"] = "fault";
+  w.power["fault"] = "12v_uv";
+  w.run(3000);
+  CHECK(w.count("/details") == n + 1);
+  CHECK(w.last("/details")["power"]["fault"] == "12v_uv" && w.last("/details")["power"]["v12_mv"] == 10800);
+  w.run(60000);
+  CHECK(w.count("/details") == n + 2);
+
+  w.power = nullptr;  // PDB를 못 읽으면 전압을 지어내지 않는다
+  w.run(3000);
+  CHECK(w.last("/details")["power"].is_null() && w.last("/details")["motor"]["state"] == "idle");
+
+  w.t->on_stm_disconnected();  // STM32가 끊긴 것도 알린다
+  w.run(200);
+  d = w.last("/details");
+  CHECK(d["stm32"]["connected"] == false && d["stm32"]["fw"].is_null() && d["motor"].is_null() && d["power"].is_null());
+}
+
+static void test_details_lower_motor_and_old_server() {
+  World w;
+  w.details_missing = true;  // 서버가 아직 /details를 모른다
+  w.serve();
+  w.say("gone");  // 하단 모터가 보류라 retrieve는 DISABLED
+  w.run(3000);
+  CHECK(w.phase() == "idle");
+  w.run(60000);
+  CHECK(w.last("/details")["motor"]["lower_motor_enabled"] == false);
+  CHECK(w.say("status")["server"] == true);  // 404가 서버 연결 상태를 흔들지 않는다
+  int refused_logs = 0;
+  for (auto &s : w.logs) refused_logs += s.find("/details") != std::string::npos;
+  CHECK(refused_logs == 1);  // 로그는 한 번만
+  w.details_missing = false;
+  w.run(60000);
+  CHECK(w.logs.back().find("기기 세부정보를 서버에 올립니다") != std::string::npos);
+
+  World v;  // 하단 모터가 있으면 true
+  v.retrieve_enabled = true;
+  v.serve();
+  v.say("gone");
+  v.run(1000);
+  v.run(60000);
+  CHECK(v.last("/details")["motor"]["lower_motor_enabled"] == true);
+}
+
 static void test_server_down() {
   World w;
   w.serve();
@@ -468,6 +531,8 @@ int main() {
   test_dispense_fails();
   test_local_reject();
   test_local_reject_overrides_server();
+  test_details();
+  test_details_lower_motor_and_old_server();
   test_server_down();
   test_restart_while_dispensing();
   test_stm_reboot();

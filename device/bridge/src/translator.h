@@ -78,6 +78,7 @@ class Translator {
   void settle();
   void send_status();
   void send_storage();
+  void send_details();
   void fetch_settings();
   ApiResult call(const std::string &method, const std::string &path, const json &body);
 
@@ -96,6 +97,9 @@ class Translator {
   json last_read_;
   json power_;                  // Nexus PDB의 전원 상태. 모르면 null
   std::string power_summary_;   // 마지막으로 기록한 상태. 바뀔 때만 다시 기록한다
+  std::string fw_;              // hello로 알게 된 STM32 펌웨어 버전
+  std::optional<bool> lower_motor_;  // 하단 모터를 쓸 수 있나. retrieve에 답이 와야 안다
+  bool details_refused_ = false;     // 서버에 세부정보를 받는 곳이 없다(404·405)
 
   Phase phase_ = Phase::Idle;
   std::string error_code_;
@@ -110,5 +114,5 @@ class Translator {
 
   bool demo_ = false;
   bool server_ok_ = true;
-  int64_t next_read_ = 0, next_power_ = 0, next_status_ = 0, next_storage_ = 0, next_settings_ = 0, next_report_ = 0;
+  int64_t next_read_ = 0, next_power_ = 0, next_status_ = 0, next_storage_ = 0, next_details_ = 0, next_settings_ = 0, next_report_ = 0;
 };

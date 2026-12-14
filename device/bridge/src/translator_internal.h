@@ -16,6 +16,7 @@ constexpr int64_t kReadMs = 1000;
 constexpr int64_t kPowerMs = 2000;
 constexpr int64_t kStatusMs = 10000;
 constexpr int64_t kStorageMs = 60000;
+constexpr int64_t kDetailsMs = 60000;  // 기기 세부정보(모터·전압). 전원 상태가 바뀌면 바로 보낸다
 constexpr int64_t kSettingsMs = 5000;
 constexpr int64_t kReportRetryMs = 5000;
 constexpr int64_t kDispenseMs = 45000;  // 트레이를 켜면 STM32가 36초까지 쓸 수 있다

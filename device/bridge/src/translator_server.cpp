@@ -70,6 +70,43 @@ void Translator::send_storage() {
        {{"temperature_c", *temp}, {"humidity_pct", *hum}, {"tank_weight_g", *tank_g_}, {"measured_at", io_.now_iso()}});
 }
 
+// 기기 세부정보: STM32·모터·전원을 한 번에 묶어 보낸다. 서버가 아직 받지 못해도(404·405) 급식에는 영향이 없다.
+// call()을 쓰지 않는다. 이 요청의 실패가 서버 연결 상태(server_ok_)를 흔들면 안 된다.
+void Translator::send_details() {
+  next_details_ = now_ + kDetailsMs;
+  auto num = [](std::optional<int> v) { return v ? json(*v) : json(); };
+  auto str = [](const json &j, const char *key) {
+    auto it = j.find(key);
+    return it != j.end() && it->is_string() ? *it : json();
+  };
+  auto boolean = [](const json &j, const char *key) {
+    auto it = j.find(key);
+    return it != j.end() && it->is_boolean() ? *it : json();
+  };
+
+  json motor = nullptr, power = nullptr;
+  if (synced_ && last_read_.is_object())
+    motor = {{"state", str(last_read_, "state")},
+             {"bowl_home", boolean(last_read_, "bowl_home")},
+             {"lower_motor_enabled", lower_motor_ ? json(*lower_motor_) : json()}};
+  if (synced_ && power_.is_object())
+    power = {{"state", str(power_, "state")},
+             {"fault", str(power_, "fault")},
+             {"out_12v", boolean(power_, "out_12v")},
+             {"v12_mv", num(whole(power_, "v12_mv"))},
+             {"v5_mv", num(whole(power_, "v5_mv"))}};
+  json body = {{"measured_at", io_.now_iso()},
+               {"stm32", {{"connected", synced_}, {"fw", optional_text(fw_)}}},
+               {"motor", motor},
+               {"power", power}};
+
+  ApiResult r = io_.api("POST", "/details", body);
+  bool refused = r.status == 404 || r.status == 405;
+  if (refused && !details_refused_) io_.log("서버가 기기 세부정보(/details)를 받지 않습니다. 서버를 새로 받으세요");
+  if (r.ok() && details_refused_) io_.log("기기 세부정보를 서버에 올립니다");
+  if (refused || r.ok()) details_refused_ = refused;
+}
+
 void Translator::fetch_settings() {
   next_settings_ = now_ + kSettingsMs;
   ApiResult r = call("GET", "/settings", nullptr);

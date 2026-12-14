@@ -19,7 +19,8 @@ STM32가 USB로 보내는 JSON과 밥결 서버의 급식기 API를 서로 옮�
 | 먹는 중 | 1초마다 `read` (전체, 먹은, 남긴 양) | 10초마다 `POST /status` |
 | 자리를 떠남(`gone`) | `retrieve`, `retrieve_done` | `PATCH /feedings/{id}/meal` |
 | 온습도, 사료통 무게 | `read` | 60초마다 `POST /storage` |
-| 전원 상태 | 2초마다 `power` | 받는 곳이 없어 `status` 명령과 로그로만 보여 준다 |
+| 전원 상태 | 2초마다 `power` | `status` 명령과 로그로 전부 보여 주고, 12V·5V 레일 전압만 아래 기기 세부정보로 올린다 |
+| 기기 세부정보 (STM32 연결, 모터, 12V·5V 전압) | `read`, `power` | 60초마다, 전원 상태가 바뀌면 바로 `POST /details` |
 
 - 사료통 로드셀이 없어서 무게는 이 프로그램이 저장해 두고, STM32가 다시 켜지면 `set_tank`로 알려 준다.
 - 하단 모터는 보류라 STM32가 `retrieve`에 `DISABLED`로 답한다. 이때는 회수를 건너뛰고 식사 결과만 올린다.

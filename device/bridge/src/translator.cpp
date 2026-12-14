@@ -28,6 +28,8 @@ void Translator::on_stm_disconnected() {
   synced_ = false;
   next_status_ = 0;
   last_read_ = power_ = nullptr;
+  fw_.clear();
+  next_details_ = 0;  // 끊긴 것도 서버에 알린다
   link_.drop_all();
 }
 
@@ -35,7 +37,9 @@ void Translator::on_stm_disconnected() {
 void Translator::sync() {
   synced_ = false;
   link_.request("hello", json::object(), [this](const json &r) {
-    if (flag(r, "ok")) io_.log("STM32 연결 (펌웨어 " + text(r, "fw") + ")");
+    if (!flag(r, "ok")) return;
+    fw_ = text(r, "fw");
+    io_.log("STM32 연결 (펌웨어 " + fw_ + ")");
   });
   link_.request("read", json::object(), [this](const json &r) {
     if (!flag(r, "ok")) return;
@@ -96,7 +100,7 @@ void Translator::on_read(const json &r) {
   }
 }
 
-// STM32가 I2C로 읽어 온 Nexus PDB의 값이다. 서버에는 전원 정보를 받는 곳이 없어 status와 로그로 보여 준다.
+// STM32가 I2C로 읽어 온 Nexus PDB의 값이다. 12V·5V 레일 전압은 send_details로 서버에 올리고, 전부는 status와 로그로 본다.
 void Translator::on_power(const json &r) {
   std::string summary;
   if (flag(r, "ok")) {
@@ -113,6 +117,7 @@ void Translator::on_power(const json &r) {
   }
   if (summary == power_summary_) return;
   power_summary_ = summary;
+  next_details_ = 0;
   io_.log("전원: " + summary);
 }
 
@@ -180,6 +185,7 @@ void Translator::tick(int64_t now_ms) {
   if (now_ >= next_settings_) fetch_settings();
   if (now_ >= next_status_) send_status();
   if (synced_ && now_ >= next_storage_) send_storage();
+  if (now_ >= next_details_) send_details();
 }
 
 void Translator::set_phase(Phase phase) {

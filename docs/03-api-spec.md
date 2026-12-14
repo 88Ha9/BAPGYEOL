@@ -122,6 +122,8 @@
 | 20 | PUT /account/password | ★ 비밀번호 바꾸기 | 웹 | F-17 |
 | 21 | PUT /account/device | ★ 연결된 급식기 바꾸기 | 웹 | F-17 |
 | 22 | PUT /account/pet | ★ 반려견 이름 바꾸기 | 웹 | F-17, F-18 |
+| 23 | POST /device/details | ★ 기기 세부정보 보고 (STM32·모터·12V·5V 전압) | 급식기 | F-16 |
+| 24 | GET /device-details | ★ 기기 세부정보 보기 | 웹 | F-16 |
 
 ## 6. 보호자 웹 API
 
@@ -371,6 +373,26 @@
 
 ```json
 { "temperature_c": 24.5, "humidity_pct": 48.0, "tank_weight_g": 820, "measured_at": "2026-11-23T08:12:00+09:00" }
+```
+
+### 7-7. 기기 세부정보 보고 POST /device/details ★ (2026-12-14, 초안)
+
+STM32 연결, 모터 상태, 12V·5V 레일 전압을 한 번에 묶어 올린다. 서버는 기기마다 가장 최근 값 하나만 둔다.
+
+- 요청: measured_at(보낸 시각), stm32, motor, power
+  - stm32: connected(true/false), fw(펌웨어 버전. 모르면 null)
+  - motor: STM32가 끊겼거나 읽지 못하면 null. state(idle, dispensing, retrieving, error), bowl_home(그릇이 제자리인지. 센서가 없으면 null), lower_motor_enabled(하단 모터를 쓸 수 있는지. 아직 모르면 null, 보류 중이면 false)
+  - power: STM32가 끊겼거나 전원 기판(PDB)을 읽지 못하면 null. state(init, usb_only, pd, battery, low_batt, fault), fault(null, 12v_uv, 12v_ov, watchdog), out_12v(12V 출력이 켜져 있는지), v12_mv, v5_mv(12V·5V 레일 전압, mV. 측정하지 못하면 null)
+- 응답: received_at
+- 급식기가 60초마다, 전원 상태나 STM32 연결이 바뀌면 바로 보낸다. 모터 전류와 회전 상태는 STM32가 알려 주지 않아 없다.
+- 서버가 이 주소를 모르면(404) 급식기는 한 번 로그만 남기고 계속 보낸다. 급식에는 영향이 없다.
+- 보호자 웹용 조회는 GET /device-details(표의 24번)다. 응답은 가장 최근에 받은 위 값과 received_at(서버가 받은 시각)이고, 한 번도 받지 못했으면 data가 null이다. 로그인한 보호자와 연결된 급식기 것만 준다.
+
+```json
+{ "measured_at": "2026-12-14T15:20:00+09:00",
+  "stm32": { "connected": true, "fw": "0.1" },
+  "motor": { "state": "idle", "bowl_home": null, "lower_motor_enabled": false },
+  "power": { "state": "battery", "fault": null, "out_12v": true, "v12_mv": 12030, "v5_mv": 5012 } }
 ```
 
 ## 8. 급식 한 번의 호출 순서
