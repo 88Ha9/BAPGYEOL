@@ -384,7 +384,7 @@ STM32 연결, 모터 상태, 12V·5V 레일 전압을 한 번에 묶어 올린�
   - motor: STM32가 끊겼거나 읽지 못하면 null. state(idle, dispensing, retrieving, error), bowl_home(그릇이 제자리인지. 센서가 없으면 null), lower_motor_enabled(하단 모터를 쓸 수 있는지. 아직 모르면 null, 보류 중이면 false)
   - power: STM32가 끊겼거나 전원 기판(PDB)을 읽지 못하면 null. state(init, usb_only, pd, battery, low_batt, fault), fault(null, 12v_uv, 12v_ov, watchdog), out_12v(12V 출력이 켜져 있는지), v12_mv, v5_mv(12V·5V 레일 전압, mV. 측정하지 못하면 null)
 - 응답: received_at
-- 급식기가 60초마다, 전원 상태나 STM32 연결이 바뀌면 바로 보낸다. 모터 전류와 회전 상태는 STM32가 알려 주지 않아 없다.
+- 급식기가 60초마다, 전원 상태나 STM32 연결이 바뀌면 바로 보낸다. ★ 시연 모드(7-1의 demo)에서는 1초마다 보낸다. (2026-12-14) 모터 전류와 회전 상태는 STM32가 알려 주지 않아 없다.
 - 서버가 이 주소를 모르면(404) 급식기는 한 번 로그만 남기고 계속 보낸다. 급식에는 영향이 없다.
 - 보호자 웹용 조회는 GET /device-details(표의 24번)다. 응답은 가장 최근에 받은 위 값과 received_at(서버가 받은 시각)이고, 한 번도 받지 못했으면 data가 null이다. 로그인한 보호자와 연결된 급식기 것만 준다.
 

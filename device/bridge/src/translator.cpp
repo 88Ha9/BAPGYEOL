@@ -115,6 +115,7 @@ void Translator::on_power(const json &r) {
     power_ = nullptr;
     summary = "Nexus PDB를 읽지 못합니다 " + text(r, "code");
   }
+  if (demo_) next_details_ = 0;  // 시연 모드: 읽은 전압을 바로 올린다
   if (summary == power_summary_) return;
   power_summary_ = summary;
   next_details_ = 0;
@@ -164,7 +165,7 @@ void Translator::tick(int64_t now_ms) {
       sync();
   }
   if (synced_ && now_ >= next_power_ && link_.idle()) {
-    next_power_ = now_ + kPowerMs;
+    next_power_ = now_ + (demo_ ? kReadMs : kPowerMs);  // 시연 모드는 전압도 1초마다
     link_.request("power", json::object(), [this](const json &r) { on_power(r); });
   }
 

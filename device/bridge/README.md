@@ -99,6 +99,7 @@ build/bapgyeol_bridge send reset           # 배출 실패를 고친 뒤
 | 배출·회수가 제때 안 끝남 | `stop`을 보낸다 | 보내지 않고 실패로 처리한다 |
 | 서버 `/admin`에서 누른 명령 | 가져오지 않는다 | 1초마다 `GET /motor-commands`로 가져와 `dispense`, `retrieve`, `tray`, `stop`만 보내고 결과를 `PATCH`한다 |
 | 센서(`read`, `power`), `set_tank`, 서버 보고 | 그대로 | **그대로** |
+| 기기 세부정보(`POST /details`), `power` 읽기 | 60초, 2초마다 | **1초마다** (웹 "추가정보"가 실시간으로 바뀐다) |
 
 - 가져온 명령도 값을 다시 검사한다(배출 1~500g, `tray`는 in·out·stop). 이상하면 STM32에 보내지 않고 `BAD_VALUE`로 알린다.
 - 전체 멈춤은 `stop`과 `tray stop`을 함께 보낸다.

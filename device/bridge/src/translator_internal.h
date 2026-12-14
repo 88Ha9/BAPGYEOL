@@ -17,6 +17,7 @@ constexpr int64_t kPowerMs = 2000;
 constexpr int64_t kStatusMs = 10000;
 constexpr int64_t kStorageMs = 60000;
 constexpr int64_t kDetailsMs = 60000;  // 기기 세부정보(모터·전압). 전원 상태가 바뀌면 바로 보낸다
+constexpr int64_t kDetailsDemoMs = 1000;  // 시연 모드: 웹의 "추가정보"가 실시간으로 바뀌어 보이게
 constexpr int64_t kSettingsMs = 5000;
 constexpr int64_t kMotorPollMs = 1000;       // 시연 모드에서 /admin이 만든 명령을 가져오는 간격
 constexpr int64_t kMotorRetryMs = 5000;      // 서버가 답하지 않으면 길게 쉰다. 연결 시간 초과가 1초 주기를 막지 않게

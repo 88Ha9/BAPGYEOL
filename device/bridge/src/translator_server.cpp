@@ -73,7 +73,7 @@ void Translator::send_storage() {
 // 기기 세부정보: STM32·모터·전원을 한 번에 묶어 보낸다. 서버가 아직 받지 못해도(404·405) 급식에는 영향이 없다.
 // call()을 쓰지 않는다. 이 요청의 실패가 서버 연결 상태(server_ok_)를 흔들면 안 된다.
 void Translator::send_details() {
-  next_details_ = now_ + kDetailsMs;
+  next_details_ = now_ + (demo_ ? kDetailsDemoMs : kDetailsMs);
   auto num = [](std::optional<int> v) { return v ? json(*v) : json(); };
   auto str = [](const json &j, const char *key) {
     auto it = j.find(key);
@@ -110,5 +110,9 @@ void Translator::send_details() {
 void Translator::fetch_settings() {
   next_settings_ = now_ + kSettingsMs;
   ApiResult r = call("GET", "/settings", nullptr);
-  if (r.ok()) demo_ = flag(r.data, "demo");
+  if (r.ok()) {
+    bool demo = flag(r.data, "demo");
+    if (demo && !demo_) next_details_ = 0;  // 시연 모드가 되면 1분을 기다리지 않고 바로 1초 간격으로 간다
+    demo_ = demo;
+  }
 }

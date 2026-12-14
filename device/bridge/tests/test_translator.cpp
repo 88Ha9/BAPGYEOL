@@ -753,6 +753,26 @@ static void test_not_demo_ignores_admin() {
   CHECK(w.trays == std::vector<std::string>({"in"}));
 }
 
+// 시연 모드에서는 기기 세부정보를 1초마다 올리고, 일반 모드는 1분마다다
+static void test_demo_details_every_second() {
+  World w;
+  w.demo = true;
+  w.start();
+  w.run(7000);  // 시연 모드를 알게 된다
+  int n = w.count("/details");
+  w.run(10000);
+  CHECK(w.count("/details") >= n + 9 && w.count("/details") <= n + 11);
+  w.power["v12_mv"] = 11900;
+  w.run(1300);  // 값이 바뀌면 1초 남짓 안에 올라간다 (일반 모드는 최대 1분)
+  CHECK(w.last("/details")["power"]["v12_mv"] == 11900);
+
+  w.demo = false;  // 시연 모드가 꺼지면 1분 간격으로 돌아간다
+  w.run(7000);
+  n = w.count("/details");
+  w.run(30000);
+  CHECK(w.count("/details") == n);
+}
+
 // 서버가 아직 모터 명령을 모를 때(404)는 로그를 한 번만 남기고 서버 연결 상태를 흔들지 않는다
 static void test_demo_old_server() {
   World w;
@@ -791,6 +811,7 @@ int main() {
   test_demo_admin_stm_not_answering();
   test_not_demo_ignores_admin();
   test_demo_old_server();
+  test_demo_details_every_second();
   if (failures == 0) std::printf("모두 통과\n");
   return failures != 0;
 }
