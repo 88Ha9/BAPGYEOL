@@ -53,7 +53,6 @@ device/                Pi 급식기 프로그램
   bridge/                서버와 STM32를 잇는 통역 프로그램 (C++)
   feeder/camera_bridge.py  카메라 판정을 통역에 알린다
   sim/sim.py             가짜 급식기 (STM32·카메라 없이 서버와 한 바퀴)
-firmware/              STM32 펌웨어
 arduino/               (MVP에서 뺌, 2026-12-07)
 tests/                 pytest
 docs/                  명세서
