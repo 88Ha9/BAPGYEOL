@@ -1,7 +1,8 @@
 """테스트 공통 준비.
 
 테스트는 MySQL의 별도 DB(BAPGYEOL_TEST_DB_NAME, 기본 bapgyeol_test)를 쓴다.
-세션 시작 때 schema.sql로 테이블을 새로 만들고, 테스트마다 모든 테이블을 비운다.
+DB를 쓰는 테스트가 처음 돌 때 schema.sql로 테이블을 새로 만들고, 그런 테스트마다 모든 테이블을 비운다.
+카메라·판정 테스트는 DB 없이 돈다.
 """
 import os
 import sys
@@ -53,7 +54,7 @@ def _raw_conn():
 
 
 @pytest.fixture()
-def sql():
+def sql(app):
     conn = _raw_conn()
 
     def run(stmt, args=None):
@@ -66,7 +67,12 @@ def sql():
 
 
 @pytest.fixture(autouse=True)
-def clean_db(app):
+def clean_db(request):
+    """DB를 쓰는 테스트(app 픽스처를 쓰는 테스트)만 시작 전에 테이블을 비운다."""
+    if "app" not in request.fixturenames:
+        yield
+        return
+    request.getfixturevalue("app")
     conn = _raw_conn()
     with conn.cursor() as cur:
         cur.execute("SET FOREIGN_KEY_CHECKS = 0")
