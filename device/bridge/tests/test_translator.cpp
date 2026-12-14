@@ -23,6 +23,7 @@ struct World {
   int job = 0, dispenses = 0, retrieves = 0, stops = 0;
   std::vector<std::string> to_pi, seen;
   int last_id = 0;
+  std::string tray;
   // 펌웨어 test_feeder.c가 확인하는 응답과 같은 모양이다
   json power = json::parse(
       R"({"state":"battery","fault":null,"charge":"idle","out_12v":true,"pd":false,"inhibit":false,)"
@@ -73,6 +74,12 @@ struct World {
         r.update(power);
     }
     if (cmd == "stop") stops++;
+    if (cmd == "tray") {
+      if (state == "idle" || q["dir"] == "stop")
+        tray = q["dir"];
+      else
+        r = {{"id", id}, {"ok", false}, {"code", "BUSY"}};
+    }
     if (cmd == "calibrate") CHECK(q["target"] == "bowl" && q["g"] == 200);
     if (cmd == "dispense") {
       CHECK(q["g"] == 100);
@@ -478,10 +485,15 @@ static void test_commands() {
   World w;
   w.start();
   w.run(2000);
-  for (const char *bad : {"", "hello", "tank", "tank -1", "tank x", "tank 99999", "sit now", "calibrate"})
+  for (const char *bad : {"", "hello", "tank", "tank -1", "tank x", "tank 99999", "sit now", "calibrate", "tray", "tray up", "tray in 5"})
     CHECK(w.say(bad)["code"] == "BAD_COMMAND");
   CHECK(w.say("gone")["code"] == "NOT_EATING");
   CHECK(w.say("tare")["ok"] == true && w.say("calibrate 200")["ok"] == true);
+  CHECK(w.say("tray out")["ok"] == true && w.tray == "out");
+  CHECK(w.say("tray stop")["ok"] == true && w.tray == "stop");
+  w.state = "dispensing";  // STM32가 거절하면 그대로 알려 준다
+  CHECK(w.say("tray in")["code"] == "BUSY" && w.tray == "stop");
+  w.state = "idle";
   w.say("camera_error");
   CHECK(w.last("/status")["error_code"] == "CAMERA_ERROR");
   w.say("camera_ok");

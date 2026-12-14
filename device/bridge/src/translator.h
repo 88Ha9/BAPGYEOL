@@ -70,6 +70,7 @@ class Translator {
   void fail_dispense();
   void update_left(int left_g);
   void start_retrieve();
+  void send_direct(const std::string &cmd, const json &fields, Reply reply);
   void finish_meal(const std::string &error);
 
   // 서버에 보내기

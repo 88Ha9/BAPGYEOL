@@ -23,7 +23,7 @@ STM32가 USB로 보내는 JSON과 밥결 서버의 급식기 API를 서로 옮�
 | 기기 세부정보 (STM32 연결, 모터, 12V·5V 전압) | `read`, `power` | 60초마다, 전원 상태가 바뀌면 바로 `POST /details` |
 
 - 사료통 로드셀이 없어서 무게는 이 프로그램이 저장해 두고, STM32가 다시 켜지면 `set_tank`로 알려 준다.
-- 하단 모터는 보류라 STM32가 `retrieve`에 `DISABLED`로 답한다. 이때는 회수를 건너뛰고 식사 결과만 올린다.
+- 하단 모터는 `tray` 명령으로만 움직인다. 자동 회수는 보류라 STM32가 `retrieve`에 `DISABLED`로 답한다. 이때는 회수를 건너뛰고 식사 결과만 올린다.
 - 서버가 꺼져 있으면 결과를 파일에 보관했다가 다시 올린다. 그동안 새 급식은 받지 않는다.
 - STM32가 빠졌거나 무게를 모르면 배출하지 않고 `DEVICE_ERROR`로 거절을 기록한다.
 
@@ -76,6 +76,9 @@ build/bapgyeol_bridge send tare            # 빈 그릇 영점
 build/bapgyeol_bridge send calibrate 200   # 200g 추를 올린 뒤
 build/bapgyeol_bridge send tank 1500       # 사료통에 든 사료(g). 채울 때마다
 build/bapgyeol_bridge send status
+build/bapgyeol_bridge send tray in         # 하단 모터를 안쪽으로 (펌웨어 0.2부터)
+build/bapgyeol_bridge send tray out        # 하단 모터를 앞으로
+build/bapgyeol_bridge send tray stop       # 멈춤. 보내지 않아도 5초 뒤 멈춘다
 build/bapgyeol_bridge send reset           # 배출 실패를 고친 뒤
 ```
 
